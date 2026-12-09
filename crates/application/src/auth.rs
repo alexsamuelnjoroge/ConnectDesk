@@ -5,13 +5,16 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 use connectdesk_domain::identity::{Email, Name, Password, Role};
+use connectdesk_domain::permissions::Permission;
 use connectdesk_domain::validation::Validator;
+use connectdesk_infrastructure::audit::Actor;
 use connectdesk_infrastructure::identity::{self as repo, TokenPurpose};
 use connectdesk_infrastructure::mail::Mailer;
 use connectdesk_infrastructure::security::{self, OpaqueToken, SecurityError, Verification};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use crate::audit::Audit;
 use crate::emails::{self, AppLinks};
 use crate::error::{AppError, AppResult};
 
@@ -130,6 +133,7 @@ pub struct TenantContext {
     user_id: Uuid,
     membership_id: Uuid,
     role: Role,
+    client_ip: Option<IpAddr>,
 }
 
 impl TenantContext {
@@ -144,6 +148,41 @@ impl TenantContext {
     }
     pub fn role(&self) -> Role {
         self.role
+    }
+    /// Where the request came from, for the audit log.
+    pub fn client_ip(&self) -> Option<IpAddr> {
+        self.client_ip
+    }
+
+    /// Fails with `forbidden` unless the member's role grants `permission`
+    /// (ADR-0002). Call first in every use case that touches tenant data.
+    pub fn require(&self, permission: Permission) -> AppResult<()> {
+        if self.role.grants(permission) {
+            return Ok(());
+        }
+        tracing::info!(
+            tenant_id = %self.tenant_id,
+            user_id = %self.user_id,
+            role = %self.role,
+            %permission,
+            "permission denied"
+        );
+        Err(AppError::Forbidden {
+            code: "forbidden",
+            message: "Your role doesn't allow this.".into(),
+        })
+    }
+
+    /// Fails with `forbidden` unless the member may give (or take away)
+    /// `role`: the role hierarchy of ADR-0002 §3.
+    pub fn require_can_grant(&self, role: Role) -> AppResult<()> {
+        if self.role.can_grant(role) {
+            return Ok(());
+        }
+        Err(AppError::Forbidden {
+            code: "forbidden",
+            message: format!("Your role can't give or change the {} role.", role.label()),
+        })
     }
 }
 
@@ -258,6 +297,18 @@ impl AuthService {
         let session = self
             .create_session(&mut tx, user_id, Some(tenant_id), &client)
             .await?;
+        Audit {
+            tenant_id,
+            actor: Actor::User(user_id),
+            ip: client.ip,
+        }
+        .record(
+            &mut tx,
+            "workspace.created",
+            ("workspace", tenant_id),
+            serde_json::json!({ "name": workspace_name.as_str() }),
+        )
+        .await?;
         let verify_token = self
             .issue_user_token(&mut tx, user_id, TokenPurpose::VerifyEmail)
             .await?;
@@ -386,7 +437,11 @@ impl AuthService {
 
     /// Turns a session into a tenant context, after checking that the user
     /// still has an active membership in the session's workspace.
-    pub async fn tenant_context(&self, principal: &Principal) -> AppResult<TenantContext> {
+    pub async fn tenant_context(
+        &self,
+        principal: &Principal,
+        client_ip: Option<IpAddr>,
+    ) -> AppResult<TenantContext> {
         let tenant_id = principal
             .active_tenant_id
             .ok_or(AppError::NoActiveWorkspace)?;
@@ -399,6 +454,7 @@ impl AuthService {
             user_id: principal.user_id,
             membership_id: membership.id,
             role: parse_role(&membership.role)?,
+            client_ip,
         })
     }
 
@@ -423,6 +479,7 @@ impl AuthService {
     }
 
     pub async fn current_workspace(&self, ctx: &TenantContext) -> AppResult<WorkspaceDetails> {
+        ctx.require(Permission::WorkspaceRead)?;
         let mut conn = self.pool.acquire().await?;
         let w = repo::workspace(&mut conn, ctx.tenant_id())
             .await?

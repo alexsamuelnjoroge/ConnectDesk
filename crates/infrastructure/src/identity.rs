@@ -188,10 +188,10 @@ pub async fn user_workspaces(
 ) -> Result<Vec<UserWorkspace>, sqlx::Error> {
     sqlx::query_as!(
         UserWorkspace,
-        "SELECT w.id, w.name, m.role
-         FROM memberships m JOIN workspaces w ON w.id = m.tenant_id
-         WHERE m.user_id = $1 AND m.status = 'active'
-         ORDER BY m.created_at, w.id",
+        r#"SELECT w.id AS "id!", w.name AS "name!", m.role AS "role!"
+           FROM memberships m JOIN workspaces w ON w.id = m.tenant_id
+           WHERE m.user_id = $1 AND m.status = 'active'
+           ORDER BY m.created_at, w.id"#,
         user_id,
     )
     .fetch_all(conn)

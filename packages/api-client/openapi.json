@@ -9,6 +9,69 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/audit-events": {
+      "get": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "The workspace's audit log, newest first. Owners and administrators.",
+        "operationId": "list_audit_events",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 100. Default 25.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`meta.next_cursor` from the previous page. Omit for the first page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AuditEventDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (`forbidden`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad `limit` or `cursor` (`validation_failed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -298,7 +361,7 @@
           "workspace"
         ],
         "summary": "Open invitations of the active workspace, newest first. Owners and\nadministrators only.",
-        "operationId": "list",
+        "operationId": "list_invitations",
         "responses": {
           "200": {
             "description": "Open invitations, including expired ones",
@@ -327,7 +390,7 @@
           "workspace"
         ],
         "summary": "Invite someone to the active workspace by email. Owners and\nadministrators only; administrators cannot invite owners.",
-        "operationId": "create",
+        "operationId": "create_invitation",
         "requestBody": {
           "content": {
             "application/json": {
@@ -389,7 +452,7 @@
         ],
         "summary": "Accept an invitation; its workspace becomes the active one.",
         "description": "Without an account for the invited email, send `display_name` and\n`password`: the account is created and a session cookie set. With an\naccount, log in as it first.",
-        "operationId": "accept",
+        "operationId": "accept_invitation",
         "requestBody": {
           "content": {
             "application/json": {
@@ -470,7 +533,7 @@
           "workspace"
         ],
         "summary": "What an invitation link is for. No login needed.",
-        "operationId": "preview",
+        "operationId": "preview_invitation",
         "requestBody": {
           "content": {
             "application/json": {
@@ -511,7 +574,7 @@
           "workspace"
         ],
         "summary": "Revoke an open invitation; its link stops working.",
-        "operationId": "revoke",
+        "operationId": "revoke_invitation",
         "parameters": [
           {
             "name": "id",
@@ -557,7 +620,7 @@
           "workspace"
         ],
         "summary": "Members of the active workspace, active first.",
-        "operationId": "members",
+        "operationId": "list_members",
         "responses": {
           "200": {
             "description": "Members",
@@ -571,6 +634,195 @@
           },
           "403": {
             "description": "No workspace selected (`no_active_workspace`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}": {
+      "patch": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Change a member's role. Owners may change anyone else; administrators\nmay change members who are not owners, to any role but owner.",
+        "operationId": "change_member_role",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Membership id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The member, changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_MemberDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (`forbidden`), or your own membership (`cannot_change_self`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such member in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Would leave the workspace without an owner (`last_owner`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/deactivate": {
+      "post": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Deactivate a member: they lose access to this workspace immediately.",
+        "operationId": "deactivate_member",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Membership id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The member, deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_MemberDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (`forbidden`), or your own membership (`cannot_change_self`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such member in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Would leave the workspace without an owner (`last_owner`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/reactivate": {
+      "post": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Give a deactivated member access again, with their previous role.",
+        "operationId": "reactivate_member",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Membership id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The member, active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_MemberDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (`forbidden`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such member in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -754,6 +1006,100 @@
           }
         }
       },
+      "AuditActorDto": {
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "properties": {
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` if the account no longer exists."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "AuditEventDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurred_at",
+          "action",
+          "resource_type",
+          "metadata"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "e.g. `invitation.created`, `member.role_changed`.",
+            "example": "member.role_changed"
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorDto",
+                "description": "The member who acted; `null` for actions by ConnectDesk itself."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Client address of the request, when known."
+          },
+          "metadata": {
+            "type": "object",
+            "description": "Details of the change, e.g. `{\"from\": \"agent\", \"to\": \"supervisor\"}`."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "resource_type": {
+            "type": "string",
+            "example": "membership"
+          }
+        }
+      },
+      "ChangeRoleRequest": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/RoleDto"
+          }
+        }
+      },
       "Data_InvitationDto": {
         "type": "object",
         "description": "Success envelope (CLAUDE.md rule 10): `{ \"data\": ..., \"meta\": {} }`.",
@@ -886,6 +1232,58 @@
                 "items": {
                   "$ref": "#/components/schemas/WorkspaceSummaryDto"
                 }
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "Data_MemberDto": {
+        "type": "object",
+        "description": "Success envelope (CLAUDE.md rule 10): `{ \"data\": ..., \"meta\": {} }`.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "membership_id",
+              "user_id",
+              "display_name",
+              "email",
+              "role",
+              "active",
+              "joined_at"
+            ],
+            "properties": {
+              "active": {
+                "type": "boolean",
+                "description": "False for deactivated members."
+              },
+              "display_name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "joined_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "membership_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "role": {
+                "$ref": "#/components/schemas/RoleDto"
+              },
+              "user_id": {
+                "type": "string",
+                "format": "uuid"
               }
             }
           },
@@ -1228,6 +1626,92 @@
         "type": "object",
         "description": "Response metadata. Empty for now; pagination cursors go here."
       },
+      "PageMeta": {
+        "type": "object",
+        "properties": {
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          }
+        }
+      },
+      "Page_AuditEventDto": {
+        "type": "object",
+        "description": "A page of a list: `{ data: [...], meta: { next_cursor } }`.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "occurred_at",
+                "action",
+                "resource_type",
+                "metadata"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "description": "e.g. `invitation.created`, `member.role_changed`.",
+                  "example": "member.role_changed"
+                },
+                "actor": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AuditActorDto",
+                      "description": "The member who acted; `null` for actions by ConnectDesk itself."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "ip": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Client address of the request, when known."
+                },
+                "metadata": {
+                  "type": "object",
+                  "description": "Details of the change, e.g. `{\"from\": \"agent\", \"to\": \"supervisor\"}`."
+                },
+                "occurred_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "resource_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "resource_type": {
+                  "type": "string",
+                  "example": "membership"
+                }
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
       "PasswordResetConfirmRequest": {
         "type": "object",
         "required": [
@@ -1255,6 +1739,31 @@
             "example": "wanjiru@duka.co.ke"
           }
         }
+      },
+      "PermissionDto": {
+        "type": "string",
+        "description": "A permission code (ADR-0002).",
+        "enum": [
+          "workspace.read",
+          "workspace.manage",
+          "members.read",
+          "members.invite",
+          "members.manage",
+          "audit.read",
+          "channels.read",
+          "channels.manage",
+          "contacts.read",
+          "contacts.write",
+          "conversations.read",
+          "conversations.read_all",
+          "conversations.assign",
+          "conversations.resolve",
+          "messages.send",
+          "notes.create",
+          "analytics.read",
+          "billing.read",
+          "billing.manage"
+        ]
       },
       "Problem": {
         "type": "object",
@@ -1454,15 +1963,31 @@
         "required": [
           "id",
           "name",
-          "role"
+          "role",
+          "permissions",
+          "grantable_roles"
         ],
         "properties": {
+          "grantable_roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleDto"
+            },
+            "description": "Roles the user may give to others, or change, in this workspace."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
           },
           "name": {
             "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionDto"
+            },
+            "description": "What the role allows here. For showing or hiding controls only:\nthe API checks every request."
           },
           "role": {
             "$ref": "#/components/schemas/RoleDto",

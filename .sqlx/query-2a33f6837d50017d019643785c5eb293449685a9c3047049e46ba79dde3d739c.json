@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id, i.tenant_id, w.name AS workspace_name, i.email::text AS \"email!\",\n                  i.role, u.display_name AS \"invited_by_name?\", i.expires_at,\n                  (i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now())\n                      AS \"open!\"\n           FROM invitations i\n           JOIN workspaces w ON w.id = i.tenant_id\n           LEFT JOIN users u ON u.id = i.invited_by\n           WHERE i.token_hash = $1",
+  "query": "SELECT i.id AS \"id!\", i.tenant_id AS \"tenant_id!\", w.name AS \"workspace_name!\",\n                  i.email::text AS \"email!\", i.role AS \"role!\",\n                  u.display_name AS \"invited_by_name?\", i.expires_at AS \"expires_at!\",\n                  (i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now())\n                      AS \"open!\"\n           FROM invitations i\n           JOIN workspaces w ON w.id = i.tenant_id\n           LEFT JOIN users u ON u.id = i.invited_by\n           WHERE i.token_hash = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "tenant_id",
+        "name": "tenant_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -27,7 +27,7 @@
       },
       {
         "ordinal": 2,
-        "name": "workspace_name",
+        "name": "workspace_name!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -44,7 +44,7 @@
       },
       {
         "ordinal": 4,
-        "name": "role",
+        "name": "role!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -66,7 +66,7 @@
       },
       {
         "ordinal": 6,
-        "name": "expires_at",
+        "name": "expires_at!",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
@@ -88,15 +88,15 @@
       ]
     },
     "nullable": [
-      false,
-      false,
-      false,
+      true,
+      true,
+      true,
       null,
-      false,
       true,
       false,
+      true,
       null
     ]
   },
-  "hash": "f6ed9f6279ec50fbf497d2c6e411d5ca384820561a411d3ebd9e9857799b432c"
+  "hash": "2a33f6837d50017d019643785c5eb293449685a9c3047049e46ba79dde3d739c"
 }

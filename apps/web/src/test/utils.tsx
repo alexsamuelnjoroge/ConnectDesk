@@ -26,6 +26,49 @@ export function stubFetch(status: number, body: unknown) {
   return fetchMock;
 }
 
+const AGENT_PERMISSIONS = [
+  "workspace.read",
+  "members.read",
+  "channels.read",
+  "contacts.read",
+  "contacts.write",
+  "conversations.read",
+  "conversations.resolve",
+  "messages.send",
+  "notes.create",
+] as const;
+const ADMIN_PERMISSIONS = [
+  ...AGENT_PERMISSIONS,
+  "workspace.manage",
+  "members.invite",
+  "members.manage",
+  "audit.read",
+  "channels.manage",
+  "conversations.read_all",
+  "conversations.assign",
+  "analytics.read",
+] as const;
+const ALL_ROLES = ["owner", "admin", "supervisor", "agent", "analyst", "billing_manager"] as const;
+
+/**
+ * The active workspace as `/me` reports it for `role`, following ADR-0002's
+ * matrix for the roles the tests use.
+ */
+export function workspaceAs(role: "owner" | "admin" | "agent") {
+  const access = {
+    owner: {
+      permissions: [...ADMIN_PERMISSIONS, "billing.read", "billing.manage"],
+      grantable_roles: [...ALL_ROLES],
+    },
+    admin: {
+      permissions: [...ADMIN_PERMISSIONS],
+      grantable_roles: ALL_ROLES.slice(1),
+    },
+    agent: { permissions: [...AGENT_PERMISSIONS], grantable_roles: [] },
+  }[role];
+  return { id: "w1", name: "Duka Ltd", role, ...access };
+}
+
 export const ME = {
   user: {
     id: "01a25a17-6a17-7451-83c8-cab89c4a909f",
@@ -33,7 +76,7 @@ export const ME = {
     display_name: "Wanjiru",
     email_verified: false,
   },
-  active_workspace: { id: "w1", name: "Duka Ltd", role: "owner" },
+  active_workspace: workspaceAs("owner"),
   workspaces: [{ id: "w1", name: "Duka Ltd", role: "owner" }],
 };
 
@@ -63,7 +106,13 @@ export function stubRoutes(routes: Record<string, Reply>) {
 
 /** A problem-details body as the API sends it. */
 export function problem(status: number, code: string, title = "Problem.", detail?: string) {
-  return { type: "about:blank", title, status, code, ...(detail ? { detail } : {}) };
+  return {
+    type: "about:blank",
+    title,
+    status,
+    code,
+    ...(detail ? { detail } : {}),
+  };
 }
 
 /** Puts an emailed link's `#token=` in the address bar. */

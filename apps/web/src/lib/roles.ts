@@ -1,4 +1,4 @@
-import type { Role } from "./api";
+import type { Me, Role, Schemas } from "./api";
 
 export const ROLE_LABELS: Record<Role, string> = {
   owner: "Owner",
@@ -9,14 +9,14 @@ export const ROLE_LABELS: Record<Role, string> = {
   billing_manager: "Billing manager",
 };
 
-/** Mirrors the API's rule (crates/domain): who may invite, and to what. */
-export function grantableRoles(role: Role | undefined): Role[] {
-  switch (role) {
-    case "owner":
-      return ["agent", "supervisor", "analyst", "billing_manager", "admin", "owner"];
-    case "admin":
-      return ["agent", "supervisor", "analyst", "billing_manager", "admin"];
-    default:
-      return [];
-  }
+export type Permission = Schemas["PermissionDto"];
+export type ActiveWorkspace = NonNullable<Me["active_workspace"]>;
+
+/**
+ * Whether the member's role allows `permission` in the active workspace,
+ * as reported by the API. For showing controls only: the API checks every
+ * request.
+ */
+export function can(workspace: ActiveWorkspace | null | undefined, permission: Permission) {
+  return workspace?.permissions.includes(permission) ?? false;
 }

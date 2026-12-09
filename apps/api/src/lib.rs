@@ -5,11 +5,12 @@ pub mod csrf;
 pub mod error;
 pub mod extract;
 pub mod health;
+pub mod pagination;
 pub mod rate_limit;
 pub mod routes;
 pub mod session_cookie;
 
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router, middleware};
 use connectdesk_application::auth::{AuthService, AuthSettings};
 use connectdesk_application::emails::AppLinks;
@@ -92,12 +93,16 @@ impl AppState {
         routes::account::reset_password,
         routes::workspace::switch,
         routes::workspace::current,
-        routes::invitations::create,
-        routes::invitations::list,
-        routes::invitations::revoke,
-        routes::invitations::preview,
-        routes::invitations::accept,
-        routes::invitations::members,
+        routes::invitations::create_invitation,
+        routes::invitations::list_invitations,
+        routes::invitations::revoke_invitation,
+        routes::invitations::preview_invitation,
+        routes::invitations::accept_invitation,
+        routes::members::list_members,
+        routes::members::change_member_role,
+        routes::members::deactivate_member,
+        routes::members::reactivate_member,
+        routes::audit::list_audit_events,
     ),
     tags(
         (name = "ops", description = "Operational endpoints"),
@@ -143,20 +148,33 @@ pub fn router(state: AppState) -> Router {
         .route("/workspace", get(routes::workspace::current))
         .route(
             "/invitations",
-            post(routes::invitations::create)
+            post(routes::invitations::create_invitation)
                 .layer(limited(Policy::Invite))
-                .get(routes::invitations::list),
+                .get(routes::invitations::list_invitations),
         )
-        .route("/invitations/{id}", delete(routes::invitations::revoke))
+        .route(
+            "/invitations/{id}",
+            delete(routes::invitations::revoke_invitation),
+        )
         .route(
             "/invitations/preview",
-            post(routes::invitations::preview).layer(limited(Policy::TokenRedeem)),
+            post(routes::invitations::preview_invitation).layer(limited(Policy::TokenRedeem)),
         )
         .route(
             "/invitations/accept",
-            post(routes::invitations::accept).layer(limited(Policy::TokenRedeem)),
+            post(routes::invitations::accept_invitation).layer(limited(Policy::TokenRedeem)),
         )
-        .route("/members", get(routes::invitations::members))
+        .route("/members", get(routes::members::list_members))
+        .route("/members/{id}", patch(routes::members::change_member_role))
+        .route(
+            "/members/{id}/deactivate",
+            post(routes::members::deactivate_member),
+        )
+        .route(
+            "/members/{id}/reactivate",
+            post(routes::members::reactivate_member),
+        )
+        .route("/audit-events", get(routes::audit::list_audit_events))
         .route("/openapi.json", get(openapi_json))
         .layer(middleware::from_fn_with_state(
             state.clone(),

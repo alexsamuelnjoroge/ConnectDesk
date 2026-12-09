@@ -89,6 +89,19 @@ pub fn get(uri: &str) -> Call<'_> {
     }
 }
 
+/// A same-origin PATCH with a JSON body.
+pub fn patch<'a>(uri: &'a str, body: Value) -> Call<'a> {
+    Call {
+        method: Method::PATCH,
+        uri,
+        cookie: None,
+        origin: Some(ORIGIN),
+        body: Some(body.to_string()),
+        peer: None,
+        forwarded_for: None,
+    }
+}
+
 /// A same-origin DELETE.
 pub fn delete(uri: &str) -> Call<'_> {
     Call {
@@ -207,4 +220,92 @@ pub async fn login(app: &Router, email: &str, password: &str) -> Resp {
     )
     .send(app)
     .await
+}
+
+/// An app with captured email, plus helpers for workspaces and members.
+pub struct Ctx {
+    pub app: Router,
+    pub mail: CaptureMailer,
+    pub pool: PgPool,
+}
+
+impl Ctx {
+    pub fn new(pool: PgPool) -> Self {
+        let (app, mail) = app_with_mail(pool.clone(), AuthSettings::default());
+        Self { app, mail, pool }
+    }
+
+    /// Signs up an owner of a new workspace and verifies their email.
+    pub async fn verified_owner(&self, email: &str, workspace: &str) -> String {
+        let (cookie, _) = signup(&self.app, email, workspace).await;
+        let token = token_in(&self.last_mail_to(email));
+        let resp = post("/api/v1/auth/verify-email", json!({ "token": token }))
+            .send(&self.app)
+            .await;
+        assert_eq!(resp.status, StatusCode::NO_CONTENT);
+        cookie
+    }
+
+    pub fn last_mail_to(&self, to: &str) -> OutgoingEmail {
+        self.mail
+            .sent()
+            .into_iter()
+            .rev()
+            .find(|m| m.to == to)
+            .unwrap()
+    }
+
+    pub async fn invite(&self, cookie: &str, email: &str, role: &str) -> Resp {
+        post(
+            "/api/v1/invitations",
+            json!({ "email": email, "role": role }),
+        )
+        .cookie(cookie)
+        .send(&self.app)
+        .await
+    }
+
+    /// Invites and returns the token from the emailed link.
+    pub async fn invite_ok(&self, cookie: &str, email: &str, role: &str) -> String {
+        let resp = self.invite(cookie, email, role).await;
+        assert_eq!(resp.status, StatusCode::CREATED, "{}", resp.body);
+        token_in(&self.last_mail_to(email))
+    }
+
+    pub async fn preview(&self, token: &str) -> Resp {
+        post("/api/v1/invitations/preview", json!({ "token": token }))
+            .send(&self.app)
+            .await
+    }
+
+    pub async fn accept_new(&self, token: &str, name: &str) -> Resp {
+        post(
+            "/api/v1/invitations/accept",
+            json!({ "token": token, "display_name": name, "password": PASSWORD }),
+        )
+        .send(&self.app)
+        .await
+    }
+
+    pub async fn accept_as(&self, cookie: &str, token: &str) -> Resp {
+        post("/api/v1/invitations/accept", json!({ "token": token }))
+            .cookie(cookie)
+            .send(&self.app)
+            .await
+    }
+
+    pub async fn list(&self, cookie: &str) -> Resp {
+        get("/api/v1/invitations")
+            .cookie(cookie)
+            .send(&self.app)
+            .await
+    }
+
+    /// A new member with `role` in the owner's workspace; returns their cookie.
+    pub async fn member(&self, owner: &str, email: &str, role: &str) -> String {
+        let token = self.invite_ok(owner, email, role).await;
+        let resp = self.accept_new(&token, "Staff Member").await;
+        assert_eq!(resp.status, StatusCode::OK, "{}", resp.body);
+        resp.session_cookie().unwrap()
+    }
 }

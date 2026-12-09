@@ -2,4 +2,5 @@
 //! No I/O lives here.
 
 pub mod identity;
+pub mod permissions;
 pub mod validation;

@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.id, w.name, m.role\n         FROM memberships m JOIN workspaces w ON w.id = m.tenant_id\n         WHERE m.user_id = $1 AND m.status = 'active'\n         ORDER BY m.created_at, w.id",
+  "query": "SELECT w.id AS \"id!\", w.name AS \"name!\", m.role AS \"role!\"\n           FROM memberships m JOIN workspaces w ON w.id = m.tenant_id\n           WHERE m.user_id = $1 AND m.status = 'active'\n           ORDER BY m.created_at, w.id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "name",
+        "name": "name!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +27,7 @@
       },
       {
         "ordinal": 2,
-        "name": "role",
+        "name": "role!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -48,5 +48,5 @@
       false
     ]
   },
-  "hash": "bdadbd0145abb096e5745bb200703a23a02b18a1bb1ca626cee64f2c251368fe"
+  "hash": "e08498458478ca752e99d08cf10fada6a751cebb70ec4adc4c281532cd3d532c"
 }

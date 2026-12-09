@@ -17,6 +17,12 @@ use crate::session_cookie::SESSION_COOKIE;
 #[from_request(via(axum::Json), rejection(ApiError))]
 pub struct ApiJson<T>(pub T);
 
+/// `axum::extract::Query`, but a malformed query string produces a
+/// problem-details response.
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Query), rejection(ApiError))]
+pub struct ApiQuery<T>(pub T);
+
 /// Caller's IP address and user agent.
 pub struct Client(pub ClientMeta);
 
@@ -84,6 +90,10 @@ impl FromRequestParts<AppState> for Tenant {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
         let Authenticated(principal) = Authenticated::from_request_parts(parts, state).await?;
-        Ok(Tenant(state.auth.tenant_context(&principal).await?))
+        let ip = parts
+            .extensions
+            .get::<ClientAddr>()
+            .map(|ClientAddr(ip)| *ip);
+        Ok(Tenant(state.auth.tenant_context(&principal, ip).await?))
     }
 }

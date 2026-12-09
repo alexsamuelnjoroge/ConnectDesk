@@ -4,100 +4,10 @@
 
 mod common;
 
-use axum::Router;
 use axum::http::StatusCode;
 use common::*;
-use connectdesk_application::auth::AuthSettings;
-use connectdesk_infrastructure::mail::{CaptureMailer, OutgoingEmail};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-
-struct Ctx {
-    app: Router,
-    mail: CaptureMailer,
-    pool: PgPool,
-}
-
-impl Ctx {
-    fn new(pool: PgPool) -> Self {
-        let (app, mail) = app_with_mail(pool.clone(), AuthSettings::default());
-        Self { app, mail, pool }
-    }
-
-    /// Signs up an owner of a new workspace and verifies their email.
-    async fn verified_owner(&self, email: &str, workspace: &str) -> String {
-        let (cookie, _) = signup(&self.app, email, workspace).await;
-        let token = token_in(&self.last_mail_to(email));
-        let resp = post("/api/v1/auth/verify-email", json!({ "token": token }))
-            .send(&self.app)
-            .await;
-        assert_eq!(resp.status, StatusCode::NO_CONTENT);
-        cookie
-    }
-
-    fn last_mail_to(&self, to: &str) -> OutgoingEmail {
-        self.mail
-            .sent()
-            .into_iter()
-            .rev()
-            .find(|m| m.to == to)
-            .unwrap()
-    }
-
-    async fn invite(&self, cookie: &str, email: &str, role: &str) -> Resp {
-        post(
-            "/api/v1/invitations",
-            json!({ "email": email, "role": role }),
-        )
-        .cookie(cookie)
-        .send(&self.app)
-        .await
-    }
-
-    /// Invites and returns the token from the emailed link.
-    async fn invite_ok(&self, cookie: &str, email: &str, role: &str) -> String {
-        let resp = self.invite(cookie, email, role).await;
-        assert_eq!(resp.status, StatusCode::CREATED, "{}", resp.body);
-        token_in(&self.last_mail_to(email))
-    }
-
-    async fn preview(&self, token: &str) -> Resp {
-        post("/api/v1/invitations/preview", json!({ "token": token }))
-            .send(&self.app)
-            .await
-    }
-
-    async fn accept_new(&self, token: &str, name: &str) -> Resp {
-        post(
-            "/api/v1/invitations/accept",
-            json!({ "token": token, "display_name": name, "password": PASSWORD }),
-        )
-        .send(&self.app)
-        .await
-    }
-
-    async fn accept_as(&self, cookie: &str, token: &str) -> Resp {
-        post("/api/v1/invitations/accept", json!({ "token": token }))
-            .cookie(cookie)
-            .send(&self.app)
-            .await
-    }
-
-    async fn list(&self, cookie: &str) -> Resp {
-        get("/api/v1/invitations")
-            .cookie(cookie)
-            .send(&self.app)
-            .await
-    }
-
-    /// A new member with `role` in the owner's workspace; returns their cookie.
-    async fn member(&self, owner: &str, email: &str, role: &str) -> String {
-        let token = self.invite_ok(owner, email, role).await;
-        let resp = self.accept_new(&token, "Staff Member").await;
-        assert_eq!(resp.status, StatusCode::OK, "{}", resp.body);
-        resp.session_cookie().unwrap()
-    }
-}
 
 fn active_role(me: &Value) -> &Value {
     &me["data"]["active_workspace"]["role"]
@@ -391,4 +301,29 @@ async fn invitation_endpoints_require_a_session(pool: PgPool) {
         get("/api/v1/members").send(&t.app).await.status,
         StatusCode::UNAUTHORIZED
     );
+}
+
+#[sqlx::test(migrator = "connectdesk_infrastructure::db::MIGRATOR")]
+async fn me_reports_what_the_role_allows(pool: PgPool) {
+    let t = Ctx::new(pool);
+    let owner = t.verified_owner("owner@duka.co.ke", "Duka").await;
+    let agent = t.member(&owner, "agent@duka.co.ke", "agent").await;
+
+    let codes = |me: &Value, key: &str| -> Vec<String> {
+        me["data"]["active_workspace"][key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect()
+    };
+    let me = get("/api/v1/auth/me").cookie(&owner).send(&t.app).await;
+    assert!(codes(&me.body, "permissions").contains(&"members.invite".into()));
+    assert_eq!(codes(&me.body, "grantable_roles").len(), 6);
+
+    let me = get("/api/v1/auth/me").cookie(&agent).send(&t.app).await;
+    let permissions = codes(&me.body, "permissions");
+    assert!(permissions.contains(&"messages.send".into()));
+    assert!(!permissions.contains(&"members.invite".into()));
+    assert!(codes(&me.body, "grantable_roles").is_empty());
 }

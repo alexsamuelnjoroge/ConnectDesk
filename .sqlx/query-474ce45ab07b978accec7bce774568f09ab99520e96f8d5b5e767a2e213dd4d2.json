@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id AS membership_id, u.id AS user_id, u.display_name,\n                  u.email::text AS \"email!\", m.role, m.status, m.created_at AS joined_at\n           FROM memberships m JOIN users u ON u.id = m.user_id\n           WHERE m.tenant_id = $1\n           ORDER BY m.status = 'active' DESC, lower(u.display_name), u.id",
+  "query": "SELECT m.id AS \"membership_id!\", u.id AS \"user_id!\", u.display_name AS \"display_name!\",\n                  u.email::text AS \"email!\", m.role AS \"role!\", m.status AS \"status!\",\n                  m.created_at AS \"joined_at!\"\n           FROM memberships m JOIN users u ON u.id = m.user_id\n           WHERE m.tenant_id = $1\n           ORDER BY m.status = 'active' DESC, lower(u.display_name), u.id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "membership_id",
+        "name": "membership_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "user_id",
+        "name": "user_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -27,7 +27,7 @@
       },
       {
         "ordinal": 2,
-        "name": "display_name",
+        "name": "display_name!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -44,7 +44,7 @@
       },
       {
         "ordinal": 4,
-        "name": "role",
+        "name": "role!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -55,7 +55,7 @@
       },
       {
         "ordinal": 5,
-        "name": "status",
+        "name": "status!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -66,7 +66,7 @@
       },
       {
         "ordinal": 6,
-        "name": "joined_at",
+        "name": "joined_at!",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
@@ -91,5 +91,5 @@
       false
     ]
   },
-  "hash": "bd569801df36e683cbe2222ac54a317759915a56294162053ed0f3a32a6f2902"
+  "hash": "474ce45ab07b978accec7bce774568f09ab99520e96f8d5b5e767a2e213dd4d2"
 }

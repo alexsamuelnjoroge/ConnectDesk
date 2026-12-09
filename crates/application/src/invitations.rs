@@ -9,12 +9,15 @@ use std::fmt;
 
 use chrono::{DateTime, Utc};
 use connectdesk_domain::identity::{Email, Name, Password, Role};
+use connectdesk_domain::permissions::Permission;
 use connectdesk_domain::validation::Validator;
+use connectdesk_infrastructure::audit::Actor;
 use connectdesk_infrastructure::identity as repo;
 use connectdesk_infrastructure::invitations as invites;
 use connectdesk_infrastructure::security::{self, OpaqueToken};
 use uuid::Uuid;
 
+use crate::audit::Audit;
 use crate::auth::{
     AuthService, ClientMeta, IssuedSession, Me, Principal, TenantContext, blocking,
     is_unique_violation, load_me, parse_role,
@@ -94,7 +97,7 @@ impl AuthService {
     /// Invites someone to the workspace by email. Re-inviting an email
     /// replaces its open invitation (and its link).
     pub async fn invite(&self, ctx: &TenantContext, input: InviteInput) -> AppResult<Invitation> {
-        require_can_grant(ctx, input.role)?;
+        require_can_invite_as(ctx, input.role)?;
         let email =
             Email::parse("email", &input.email).map_err(|e| AppError::Validation(vec![e]))?;
 
@@ -134,6 +137,14 @@ impl AuthService {
             },
         )
         .await?;
+        Audit::from(ctx)
+            .record(
+                &mut tx,
+                "invitation.created",
+                ("invitation", row.id),
+                serde_json::json!({ "email": row.email, "role": input.role.as_str() }),
+            )
+            .await?;
         tx.commit().await?;
 
         tracing::info!(
@@ -141,7 +152,7 @@ impl AuthService {
             actor = %ctx.user_id(),
             invitation_id = %row.id,
             role = %input.role,
-            "audit: invitation created"
+            "invitation created"
         );
         self.mailer.dispatch(emails::invitation(
             &row.email,
@@ -155,7 +166,7 @@ impl AuthService {
 
     /// Open invitations (including expired ones), newest first.
     pub async fn list_invitations(&self, ctx: &TenantContext) -> AppResult<Vec<Invitation>> {
-        require_can_invite(ctx)?;
+        ctx.require(Permission::MembersInvite)?;
         let mut conn = self.pool.acquire().await?;
         invites::list_open_invitations(&mut conn, ctx.tenant_id())
             .await?
@@ -171,21 +182,29 @@ impl AuthService {
         ctx: &TenantContext,
         invitation_id: Uuid,
     ) -> AppResult<()> {
-        require_can_invite(ctx)?;
+        ctx.require(Permission::MembersInvite)?;
         let mut tx = self.pool.begin().await?;
-        let role = invites::open_invitation_role(&mut tx, ctx.tenant_id(), invitation_id)
+        let open = invites::open_invitation(&mut tx, ctx.tenant_id(), invitation_id)
             .await?
             .ok_or(AppError::NotFound)?;
-        require_can_grant(ctx, parse_role(&role)?)?;
+        require_can_invite_as(ctx, parse_role(&open.role)?)?;
         if !invites::revoke_invitation(&mut tx, ctx.tenant_id(), invitation_id).await? {
             return Err(AppError::NotFound);
         }
+        Audit::from(ctx)
+            .record(
+                &mut tx,
+                "invitation.revoked",
+                ("invitation", invitation_id),
+                serde_json::json!({ "email": open.email, "role": open.role }),
+            )
+            .await?;
         tx.commit().await?;
         tracing::info!(
             tenant_id = %ctx.tenant_id(),
             actor = %ctx.user_id(),
             %invitation_id,
-            "audit: invitation revoked"
+            "invitation revoked"
         );
         Ok(())
     }
@@ -292,6 +311,22 @@ impl AuthService {
             }
         };
         invites::mark_invitation_accepted(&mut tx, invite.id).await?;
+        Audit {
+            tenant_id: invite.tenant_id,
+            actor: Actor::User(user_id),
+            ip: client.ip,
+        }
+        .record(
+            &mut tx,
+            "invitation.accepted",
+            ("invitation", invite.id),
+            serde_json::json!({
+                "email": invite.email,
+                "role": role.as_str(),
+                "new_account": session.is_some(),
+            }),
+        )
+        .await?;
         let me = load_me(&mut tx, user_id, Some(invite.tenant_id)).await?;
         tx.commit().await?;
 
@@ -301,13 +336,14 @@ impl AuthService {
             invitation_id = %invite.id,
             %role,
             new_account = session.is_some(),
-            "audit: invitation accepted"
+            "invitation accepted"
         );
         Ok(AcceptedInvitation { session, me })
     }
 
     /// Everyone in the workspace, active members first.
     pub async fn list_members(&self, ctx: &TenantContext) -> AppResult<Vec<Member>> {
+        ctx.require(Permission::MembersRead)?;
         let mut conn = self.pool.acquire().await?;
         invites::list_members(&mut conn, ctx.tenant_id())
             .await?
@@ -373,27 +409,11 @@ impl AuthService {
 
 // -------------------------------------------------------------- helpers
 
-fn require_can_invite(ctx: &TenantContext) -> AppResult<()> {
-    if ctx.role().can_invite() {
-        Ok(())
-    } else {
-        Err(AppError::Forbidden {
-            code: "forbidden",
-            message: "Only owners and administrators can manage invitations.".into(),
-        })
-    }
-}
-
-fn require_can_grant(ctx: &TenantContext, role: Role) -> AppResult<()> {
-    require_can_invite(ctx)?;
-    if ctx.role().can_grant(role) {
-        Ok(())
-    } else {
-        Err(AppError::Forbidden {
-            code: "forbidden",
-            message: format!("You can't give the {} role.", role.label()),
-        })
-    }
+/// Inviting needs `members.invite`, and only roles the inviter could grant
+/// (ADR-0002 §3).
+fn require_can_invite_as(ctx: &TenantContext, role: Role) -> AppResult<()> {
+    ctx.require(Permission::MembersInvite)?;
+    ctx.require_can_grant(role)
 }
 
 fn invitation(row: invites::InvitationRow) -> AppResult<Invitation> {

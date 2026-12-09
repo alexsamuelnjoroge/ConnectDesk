@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The workspace's audit log, newest first. Owners and administrators. */
+        get: operations["list_audit_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -157,13 +174,13 @@ export interface paths {
          * Open invitations of the active workspace, newest first. Owners and
          *     administrators only.
          */
-        get: operations["list"];
+        get: operations["list_invitations"];
         put?: never;
         /**
          * Invite someone to the active workspace by email. Owners and
          *     administrators only; administrators cannot invite owners.
          */
-        post: operations["create"];
+        post: operations["create_invitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -185,7 +202,7 @@ export interface paths {
          *     `password`: the account is created and a session cookie set. With an
          *     account, log in as it first.
          */
-        post: operations["accept"];
+        post: operations["accept_invitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -202,7 +219,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** What an invitation link is for. No login needed. */
-        post: operations["preview"];
+        post: operations["preview_invitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -220,7 +237,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Revoke an open invitation; its link stops working. */
-        delete: operations["revoke"];
+        delete: operations["revoke_invitation"];
         options?: never;
         head?: never;
         patch?: never;
@@ -234,9 +251,63 @@ export interface paths {
             cookie?: never;
         };
         /** Members of the active workspace, active first. */
-        get: operations["members"];
+        get: operations["list_members"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a member's role. Owners may change anyone else; administrators
+         *     may change members who are not owners, to any role but owner.
+         */
+        patch: operations["change_member_role"];
+        trace?: never;
+    };
+    "/api/v1/members/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deactivate a member: they lose access to this workspace immediately. */
+        post: operations["deactivate_member"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{id}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give a deactivated member access again, with their previous role. */
+        post: operations["reactivate_member"];
         delete?: never;
         options?: never;
         head?: never;
@@ -322,6 +393,36 @@ export interface components {
             password?: string | null;
             token: string;
         };
+        AuditActorDto: {
+            /** @description `null` if the account no longer exists. */
+            display_name?: string | null;
+            email?: string | null;
+            /** Format: uuid */
+            user_id: string;
+        };
+        AuditEventDto: {
+            /**
+             * @description e.g. `invitation.created`, `member.role_changed`.
+             * @example member.role_changed
+             */
+            action: string;
+            actor?: components["schemas"]["AuditActorDto"] | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Client address of the request, when known. */
+            ip?: string | null;
+            /** @description Details of the change, e.g. `{"from": "agent", "to": "supervisor"}`. */
+            metadata: Record<string, never>;
+            /** Format: date-time */
+            occurred_at: string;
+            /** Format: uuid */
+            resource_id?: string | null;
+            /** @example membership */
+            resource_type: string;
+        };
+        ChangeRoleRequest: {
+            role: components["schemas"]["RoleDto"];
+        };
         /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
         Data_InvitationDto: {
             data: {
@@ -364,6 +465,23 @@ export interface components {
                 active_workspace?: components["schemas"]["WorkspaceSummaryDto"] | null;
                 user: components["schemas"]["UserDto"];
                 workspaces: components["schemas"]["WorkspaceSummaryDto"][];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
+        Data_MemberDto: {
+            data: {
+                /** @description False for deactivated members. */
+                active: boolean;
+                display_name: string;
+                email: string;
+                /** Format: date-time */
+                joined_at: string;
+                /** Format: uuid */
+                membership_id: string;
+                role: components["schemas"]["RoleDto"];
+                /** Format: uuid */
+                user_id: string;
             };
             meta: components["schemas"]["Meta"];
         };
@@ -476,6 +594,34 @@ export interface components {
         };
         /** @description Response metadata. Empty for now; pagination cursors go here. */
         Meta: Record<string, never>;
+        PageMeta: {
+            /** @description Pass as `cursor` for the next page; `null` on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description A page of a list: `{ data: [...], meta: { next_cursor } }`. */
+        Page_AuditEventDto: {
+            data: {
+                /**
+                 * @description e.g. `invitation.created`, `member.role_changed`.
+                 * @example member.role_changed
+                 */
+                action: string;
+                actor?: components["schemas"]["AuditActorDto"] | null;
+                /** Format: uuid */
+                id: string;
+                /** @description Client address of the request, when known. */
+                ip?: string | null;
+                /** @description Details of the change, e.g. `{"from": "agent", "to": "supervisor"}`. */
+                metadata: Record<string, never>;
+                /** Format: date-time */
+                occurred_at: string;
+                /** Format: uuid */
+                resource_id?: string | null;
+                /** @example membership */
+                resource_type: string;
+            }[];
+            meta: components["schemas"]["PageMeta"];
+        };
         PasswordResetConfirmRequest: {
             /** @description 12 to 128 characters. */
             new_password: string;
@@ -485,6 +631,11 @@ export interface components {
             /** @example wanjiru@duka.co.ke */
             email: string;
         };
+        /**
+         * @description A permission code (ADR-0002).
+         * @enum {string}
+         */
+        PermissionDto: "workspace.read" | "workspace.manage" | "members.read" | "members.invite" | "members.manage" | "audit.read" | "channels.read" | "channels.manage" | "contacts.read" | "contacts.write" | "conversations.read" | "conversations.read_all" | "conversations.assign" | "conversations.resolve" | "messages.send" | "notes.create" | "analytics.read" | "billing.read" | "billing.manage";
         /**
          * @description Problem details body. `code` is a stable, machine-readable identifier;
          *     `title` and `detail` are for humans and may change.
@@ -553,9 +704,16 @@ export interface components {
             time_zone: string;
         };
         WorkspaceSummaryDto: {
+            /** @description Roles the user may give to others, or change, in this workspace. */
+            grantable_roles: components["schemas"]["RoleDto"][];
             /** Format: uuid */
             id: string;
             name: string;
+            /**
+             * @description What the role allows here. For showing or hiding controls only:
+             *     the API checks every request.
+             */
+            permissions: components["schemas"]["PermissionDto"][];
             /** @description The signed-in user's role in this workspace. */
             role: components["schemas"]["RoleDto"];
         };
@@ -568,6 +726,49 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_audit_events: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1 to 100. Default 25. */
+                limit?: number;
+                /** @description `meta.next_cursor` from the previous page. Omit for the first page. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AuditEventDto"];
+                };
+            };
+            /** @description Role not allowed (`forbidden`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad `limit` or `cursor` (`validation_failed`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -828,7 +1029,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_invitations: {
         parameters: {
             query?: never;
             header?: never;
@@ -857,7 +1058,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_invitation: {
         parameters: {
             query?: never;
             header?: never;
@@ -908,7 +1109,7 @@ export interface operations {
             };
         };
     };
-    accept: {
+    accept_invitation: {
         parameters: {
             query?: never;
             header?: never;
@@ -977,7 +1178,7 @@ export interface operations {
             };
         };
     };
-    preview: {
+    preview_invitation: {
         parameters: {
             query?: never;
             header?: never;
@@ -1010,7 +1211,7 @@ export interface operations {
             };
         };
     };
-    revoke: {
+    revoke_invitation: {
         parameters: {
             query?: never;
             header?: never;
@@ -1049,7 +1250,7 @@ export interface operations {
             };
         };
     };
-    members: {
+    list_members: {
         parameters: {
             query?: never;
             header?: never;
@@ -1069,6 +1270,151 @@ export interface operations {
             };
             /** @description No workspace selected (`no_active_workspace`) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_member_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Membership id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description The member, changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_MemberDto"];
+                };
+            };
+            /** @description Role not allowed (`forbidden`), or your own membership (`cannot_change_self`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such member in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Would leave the workspace without an owner (`last_owner`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deactivate_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Membership id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member, deactivated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_MemberDto"];
+                };
+            };
+            /** @description Role not allowed (`forbidden`), or your own membership (`cannot_change_self`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such member in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Would leave the workspace without an owner (`last_owner`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reactivate_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Membership id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member, active */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_MemberDto"];
+                };
+            };
+            /** @description Role not allowed (`forbidden`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such member in this workspace */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

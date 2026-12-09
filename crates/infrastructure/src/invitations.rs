@@ -104,8 +104,9 @@ pub async fn insert_invitation(
                VALUES ($1, $2, $3::text::citext, $4, $5, $6, now() + make_interval(secs => $7))
                RETURNING id, email, role, invited_by, created_at, expires_at
            )
-           SELECT i.id, i.email::text AS "email!", i.role,
-                  u.display_name AS "invited_by_name?", i.created_at, i.expires_at
+           SELECT i.id AS "id!", i.email::text AS "email!", i.role AS "role!",
+                  u.display_name AS "invited_by_name?", i.created_at AS "created_at!",
+                  i.expires_at AS "expires_at!"
            FROM inserted i LEFT JOIN users u ON u.id = i.invited_by"#,
         new.id,
         new.tenant_id,
@@ -127,8 +128,9 @@ pub async fn list_open_invitations(
 ) -> Result<Vec<InvitationRow>, sqlx::Error> {
     sqlx::query_as!(
         InvitationRow,
-        r#"SELECT i.id, i.email::text AS "email!", i.role,
-                  u.display_name AS "invited_by_name?", i.created_at, i.expires_at
+        r#"SELECT i.id AS "id!", i.email::text AS "email!", i.role AS "role!",
+                  u.display_name AS "invited_by_name?", i.created_at AS "created_at!",
+                  i.expires_at AS "expires_at!"
            FROM invitations i LEFT JOIN users u ON u.id = i.invited_by
            WHERE i.tenant_id = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL
            ORDER BY i.created_at DESC, i.id DESC"#,
@@ -138,15 +140,22 @@ pub async fn list_open_invitations(
     .await
 }
 
-/// The role of an open invitation in this workspace, if there is one.
-pub async fn open_invitation_role(
+#[derive(Debug, Clone)]
+pub struct OpenInvitation {
+    pub email: String,
+    pub role: String,
+}
+
+/// An open invitation in this workspace, if there is one.
+pub async fn open_invitation(
     conn: &mut PgConnection,
     tenant_id: Uuid,
     invitation_id: Uuid,
-) -> Result<Option<String>, sqlx::Error> {
-    sqlx::query_scalar!(
-        "SELECT role FROM invitations
-         WHERE tenant_id = $1 AND id = $2 AND accepted_at IS NULL AND revoked_at IS NULL",
+) -> Result<Option<OpenInvitation>, sqlx::Error> {
+    sqlx::query_as!(
+        OpenInvitation,
+        r#"SELECT email::text AS "email!", role FROM invitations
+         WHERE tenant_id = $1 AND id = $2 AND accepted_at IS NULL AND revoked_at IS NULL"#,
         tenant_id,
         invitation_id,
     )
@@ -188,8 +197,9 @@ pub async fn find_invitation_by_token(
     }
     sqlx::query_as!(
         InvitationByToken,
-        r#"SELECT i.id, i.tenant_id, w.name AS workspace_name, i.email::text AS "email!",
-                  i.role, u.display_name AS "invited_by_name?", i.expires_at,
+        r#"SELECT i.id AS "id!", i.tenant_id AS "tenant_id!", w.name AS "workspace_name!",
+                  i.email::text AS "email!", i.role AS "role!",
+                  u.display_name AS "invited_by_name?", i.expires_at AS "expires_at!",
                   (i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now())
                       AS "open!"
            FROM invitations i
@@ -256,8 +266,9 @@ pub async fn list_members(
 ) -> Result<Vec<MemberRow>, sqlx::Error> {
     sqlx::query_as!(
         MemberRow,
-        r#"SELECT m.id AS membership_id, u.id AS user_id, u.display_name,
-                  u.email::text AS "email!", m.role, m.status, m.created_at AS joined_at
+        r#"SELECT m.id AS "membership_id!", u.id AS "user_id!", u.display_name AS "display_name!",
+                  u.email::text AS "email!", m.role AS "role!", m.status AS "status!",
+                  m.created_at AS "joined_at!"
            FROM memberships m JOIN users u ON u.id = m.user_id
            WHERE m.tenant_id = $1
            ORDER BY m.status = 'active' DESC, lower(u.display_name), u.id"#,
@@ -265,4 +276,108 @@ pub async fn list_members(
     )
     .fetch_all(conn)
     .await
+}
+
+/// A membership as locked for a change.
+#[derive(Debug, Clone)]
+pub struct LockedMembership {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub role: String,
+    pub status: String,
+}
+
+/// Locks the given memberships and every active owner of the workspace, in
+/// id order (a fixed order, so concurrent changes can't deadlock), and
+/// returns them. Rows changed by a transaction that committed while this
+/// one waited are re-read, so the result reflects the latest state.
+pub async fn lock_for_member_change(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    membership_ids: &[Uuid],
+) -> Result<Vec<LockedMembership>, sqlx::Error> {
+    sqlx::query_as!(
+        LockedMembership,
+        "SELECT id, user_id, role, status FROM memberships
+         WHERE tenant_id = $1
+           AND (id = ANY($2) OR (role = 'owner' AND status = 'active'))
+         ORDER BY id
+         FOR UPDATE",
+        tenant_id,
+        membership_ids,
+    )
+    .fetch_all(conn)
+    .await
+}
+
+pub async fn set_membership_role(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    membership_id: Uuid,
+    role: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE memberships SET role = $3 WHERE tenant_id = $1 AND id = $2",
+        tenant_id,
+        membership_id,
+        role,
+    )
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+pub async fn set_membership_status(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    membership_id: Uuid,
+    status: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE memberships SET status = $3 WHERE tenant_id = $1 AND id = $2",
+        tenant_id,
+        membership_id,
+        status,
+    )
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+/// One member of the workspace.
+pub async fn member(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    membership_id: Uuid,
+) -> Result<Option<MemberRow>, sqlx::Error> {
+    sqlx::query_as!(
+        MemberRow,
+        r#"SELECT m.id AS "membership_id!", u.id AS "user_id!", u.display_name AS "display_name!",
+                  u.email::text AS "email!", m.role AS "role!", m.status AS "status!",
+                  m.created_at AS "joined_at!"
+           FROM memberships m JOIN users u ON u.id = m.user_id
+           WHERE m.tenant_id = $1 AND m.id = $2"#,
+        tenant_id,
+        membership_id,
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+/// Sessions of the user that act in this workspace stop doing so (after
+/// the user is deactivated there). Their other workspaces are untouched.
+pub async fn unset_sessions_tenant(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    user_id: Uuid,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE sessions SET active_tenant_id = NULL
+         WHERE user_id = $1 AND active_tenant_id = $2",
+        user_id,
+        tenant_id,
+    )
+    .execute(conn)
+    .await
+    .map(|r| r.rows_affected())
 }

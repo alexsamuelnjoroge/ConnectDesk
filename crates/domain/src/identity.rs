@@ -164,13 +164,8 @@ impl Role {
         }
     }
 
-    /// Whether this role may invite people and manage invitations.
-    pub const fn can_invite(self) -> bool {
-        matches!(self, Role::Owner | Role::Admin)
-    }
-
-    /// Whether this role may give `target` to someone: owners may give
-    /// any role, administrators any role except owner.
+    /// Whether this role may give `target` to someone, or take it away:
+    /// owners any role, administrators any role except owner (ADR-0002).
     pub const fn can_grant(self, target: Role) -> bool {
         match self {
             Role::Owner => true,
@@ -217,10 +212,8 @@ mod tests {
                 Role::BillingManager,
             ] {
                 assert!(!other.can_grant(target));
-                assert!(!other.can_invite());
             }
         }
-        assert!(Role::Owner.can_invite() && Role::Admin.can_invite());
     }
 
     #[test]

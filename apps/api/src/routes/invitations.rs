@@ -1,4 +1,4 @@
-//! `/api/v1/invitations*` and `/api/v1/members`.
+//! `/api/v1/invitations*`.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -6,7 +6,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
 use connectdesk_application::invitations::{
-    AcceptInput, Invitation, InvitationPreview, InviteInput, Member,
+    AcceptInput, Invitation, InvitationPreview, InviteInput,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -84,32 +84,6 @@ pub struct AcceptInvitationRequest {
     pub password: Option<String>,
 }
 
-#[derive(Serialize, ToSchema)]
-pub struct MemberDto {
-    pub membership_id: Uuid,
-    pub user_id: Uuid,
-    pub display_name: String,
-    pub email: String,
-    pub role: RoleDto,
-    /// False for deactivated members.
-    pub active: bool,
-    pub joined_at: DateTime<Utc>,
-}
-
-impl From<Member> for MemberDto {
-    fn from(m: Member) -> Self {
-        Self {
-            membership_id: m.membership_id,
-            user_id: m.user_id,
-            display_name: m.display_name,
-            email: m.email,
-            role: m.role.into(),
-            active: m.active,
-            joined_at: m.joined_at,
-        }
-    }
-}
-
 /// Invite someone to the active workspace by email. Owners and
 /// administrators only; administrators cannot invite owners.
 #[utoipa::path(
@@ -124,7 +98,7 @@ impl From<Member> for MemberDto {
         (status = 422, description = "Invalid email (`validation_failed`)", body = Problem),
     )
 )]
-pub async fn create(
+pub async fn create_invitation(
     State(state): State<AppState>,
     Tenant(ctx): Tenant,
     ApiJson(body): ApiJson<InviteRequest>,
@@ -153,7 +127,7 @@ pub async fn create(
         (status = 403, description = "Role not allowed (`forbidden`)", body = Problem),
     )
 )]
-pub async fn list(
+pub async fn list_invitations(
     State(state): State<AppState>,
     Tenant(ctx): Tenant,
 ) -> ApiResult<Json<Data<Vec<InvitationDto>>>> {
@@ -175,7 +149,7 @@ pub async fn list(
         (status = 404, description = "No open invitation with this id in the workspace", body = Problem),
     )
 )]
-pub async fn revoke(
+pub async fn revoke_invitation(
     State(state): State<AppState>,
     Tenant(ctx): Tenant,
     Path(id): Path<Uuid>,
@@ -195,7 +169,7 @@ pub async fn revoke(
         (status = 400, description = "Link invalid, expired, revoked or used (`invalid_token`)", body = Problem),
     )
 )]
-pub async fn preview(
+pub async fn preview_invitation(
     State(state): State<AppState>,
     ApiJson(body): ApiJson<TokenRequest>,
 ) -> ApiResult<Json<Data<InvitationPreviewDto>>> {
@@ -222,7 +196,7 @@ pub async fn preview(
         (status = 422, description = "Name or password invalid (`validation_failed`)", body = Problem),
     )
 )]
-pub async fn accept(
+pub async fn accept_invitation(
     State(state): State<AppState>,
     headers: HeaderMap,
     MaybeAuthenticated(principal): MaybeAuthenticated,
@@ -249,24 +223,4 @@ pub async fn accept(
         }
         None => Ok(Json(Data::new(MeDto::from(accepted.me))).into_response()),
     }
-}
-
-/// Members of the active workspace, active first.
-#[utoipa::path(
-    get,
-    path = "/api/v1/members",
-    tag = "workspace",
-    responses(
-        (status = 200, description = "Members", body = Data<Vec<MemberDto>>),
-        (status = 403, description = "No workspace selected (`no_active_workspace`)", body = Problem),
-    )
-)]
-pub async fn members(
-    State(state): State<AppState>,
-    Tenant(ctx): Tenant,
-) -> ApiResult<Json<Data<Vec<MemberDto>>>> {
-    let members = state.auth.list_members(&ctx).await?;
-    Ok(Json(Data::new(
-        members.into_iter().map(Into::into).collect(),
-    )))
 }
