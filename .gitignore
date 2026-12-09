@@ -1,0 +1,25 @@
+# Rust
+/target/
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+.pnpm-store/
+
+# Environment and secrets (rule 9: never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.DS_Store
+Thumbs.db
+
+# Playwright
+test-results/
+playwright-report/

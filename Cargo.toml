@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["apps/api", "crates/shared"]
+
+[workspace.package]
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+# Engineering rule 13: no unwrap()/expect() in request or job paths.
+# Tests are exempt via clippy.toml.
+unwrap_used = "deny"
+expect_used = "deny"

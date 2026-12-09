@@ -1,0 +1,25 @@
+[package]
+name = "connectdesk-api"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+axum = "0.8.9"
+connectdesk-shared = { version = "0.1.0", path = "../../crates/shared" }
+serde = { version = "1.0.230", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tower-http = { version = "0.7.1", features = ["trace"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+utoipa = { version = "6.0.0", features = ["axum_extras"] }
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+serde_json = "1.0.157"
+tower = { version = "0.5.3", features = ["util"] }
