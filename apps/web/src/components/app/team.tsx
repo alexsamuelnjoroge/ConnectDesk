@@ -14,9 +14,24 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { type Invitation, type Me, type Role, fieldErrors, problemOf } from "@/lib/api";
-import { ROLE_LABELS, grantableRoles } from "@/lib/roles";
-import { useInvitations, useInvite, useMembers, useRevokeInvitation } from "@/lib/team";
+import {
+  type Invitation,
+  type Me,
+  type Member,
+  type Role,
+  fieldErrors,
+  problemOf,
+} from "@/lib/api";
+import { ROLE_LABELS, can } from "@/lib/roles";
+import {
+  useChangeMemberRole,
+  useDeactivateMember,
+  useInvitations,
+  useInvite,
+  useMembers,
+  useReactivateMember,
+  useRevokeInvitation,
+} from "@/lib/team";
 
 import { FormField } from "../auth/form-field";
 
@@ -26,10 +41,11 @@ const dateFormat = new Intl.DateTimeFormat("en-KE", {
   timeZone: "Africa/Nairobi",
 });
 
-/** Members of the workspace, and for owners and admins, invitations. */
+/** Members of the workspace, and for those who may invite, invitations. */
 export function Team({ me }: { me: Me }) {
-  const role = me.active_workspace?.role;
-  const canInvite = grantableRoles(role).length > 0;
+  const workspace = me.active_workspace;
+  const grantable = workspace?.grantable_roles ?? [];
+  const canInvite = can(workspace, "members.invite") && grantable.length > 0;
 
   return (
     <Card>
@@ -38,18 +54,21 @@ export function Team({ me }: { me: Me }) {
         <CardDescription>People who can work in this workspace.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
-        <MemberList />
+        <MemberList
+          selfId={me.user.id}
+          manageable={can(workspace, "members.manage") ? grantable : []}
+        />
         {canInvite && (
           <>
             <Separator />
             {me.user.email_verified ? (
-              <InviteForm roles={grantableRoles(role)} />
+              <InviteForm roles={grantable} />
             ) : (
               <p className="text-sm text-muted-foreground">
                 Confirm your email address to invite people.
               </p>
             )}
-            <PendingInvitations role={role} />
+            <PendingInvitations revocable={grantable} />
           </>
         )}
       </CardContent>
@@ -57,30 +76,173 @@ export function Team({ me }: { me: Me }) {
   );
 }
 
-function MemberList() {
+interface MemberListProps {
+  selfId: string;
+  /** Roles the viewer may grant; members holding one of them can be changed. */
+  manageable: readonly Role[];
+}
+
+function MemberList({ selfId, manageable }: MemberListProps) {
   const members = useMembers();
+  const changeRole = useChangeMemberRole();
+  const deactivate = useDeactivateMember();
+  const reactivate = useReactivateMember();
+  const failed = [changeRole, deactivate, reactivate].find((m) => m.isError);
+  const problem = problemOf(failed?.error);
+
   if (members.isPending) return <p className="text-sm text-muted-foreground">Loading members…</p>;
   if (members.isError) {
     return <p className="text-sm text-destructive">{problemOf(members.error)?.title}</p>;
   }
+  const busy = changeRole.isPending || deactivate.isPending || reactivate.isPending;
+  // A new attempt clears the last error.
+  const resetErrors = () => [changeRole, deactivate, reactivate].forEach((m) => m.reset());
+
   return (
-    <ul className="flex flex-col gap-3" aria-label="Members">
-      {members.data.map((m) => (
-        <li key={m.membership_id} className="flex items-center justify-between gap-4 text-sm">
-          <div className="min-w-0">
-            <p className="truncate font-medium">{m.display_name}</p>
-            <p className="truncate text-muted-foreground">{m.email}</p>
-          </div>
-          <span className="shrink-0 text-muted-foreground">
-            {m.active ? ROLE_LABELS[m.role] : "Deactivated"}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-3">
+      {problem && (
+        <Alert variant="destructive">
+          <AlertTitle>{problem.detail ?? problem.title}</AlertTitle>
+        </Alert>
+      )}
+      <ul className="flex flex-col gap-3" aria-label="Members">
+        {members.data.map((m) => (
+          <MemberRow
+            key={m.membership_id}
+            member={m}
+            manageRoles={m.user_id !== selfId && manageable.includes(m.role) ? manageable : null}
+            busy={busy}
+            onRole={(role) => {
+              resetErrors();
+              changeRole.mutate({ id: m.membership_id, role });
+            }}
+            onDeactivate={() => {
+              resetErrors();
+              deactivate.mutate(m.membership_id);
+            }}
+            onReactivate={() => {
+              resetErrors();
+              reactivate.mutate(m.membership_id);
+            }}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }
 
-function InviteForm({ roles }: { roles: Role[] }) {
+interface MemberRowProps {
+  member: Member;
+  /** The roles to offer, or null when the viewer can't change this member. */
+  manageRoles: readonly Role[] | null;
+  busy: boolean;
+  onRole: (role: Role) => void;
+  onDeactivate: () => void;
+  onReactivate: () => void;
+}
+
+function MemberRow({
+  member,
+  manageRoles,
+  busy,
+  onRole,
+  onDeactivate,
+  onReactivate,
+}: MemberRowProps) {
+  const [confirming, setConfirming] = useState(false);
+  const items = (manageRoles ?? []).map((r) => ({
+    value: r,
+    label: ROLE_LABELS[r],
+  }));
+  const name = member.display_name;
+
+  return (
+    <li className="flex flex-col gap-2 text-sm">
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <p className="truncate font-medium">{name}</p>
+          <p className="truncate text-muted-foreground">{member.email}</p>
+        </div>
+        {manageRoles && member.active ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <Select
+              items={items}
+              value={member.role}
+              disabled={busy}
+              onValueChange={(value) => {
+                if (value && value !== member.role) onRole(value as Role);
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={`Role for ${name}`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {items.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {!confirming && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setConfirming(true)}
+                aria-label={`Deactivate ${name}`}
+              >
+                Deactivate
+              </Button>
+            )}
+          </div>
+        ) : (
+          <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
+            {member.active ? ROLE_LABELS[member.role] : "Deactivated"}
+            {manageRoles && !member.active && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={onReactivate}
+                aria-label={`Reactivate ${name}`}
+              >
+                Reactivate
+              </Button>
+            )}
+          </span>
+        )}
+      </div>
+      {confirming && member.active && (
+        <div
+          role="group"
+          aria-label={`Confirm deactivating ${name}`}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3"
+        >
+          <p>{name} will be signed out of this workspace and lose access until reactivated.</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false);
+                onDeactivate();
+              }}
+            >
+              Yes, deactivate
+            </Button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function InviteForm({ roles }: { roles: readonly Role[] }) {
   const invite = useInvite();
   const [role, setRole] = useState<Role>("agent");
   const [formKey, setFormKey] = useState(0);
@@ -151,10 +313,9 @@ function InviteForm({ roles }: { roles: Role[] }) {
   );
 }
 
-function PendingInvitations({ role }: { role: Role | undefined }) {
+function PendingInvitations({ revocable }: { revocable: readonly Role[] }) {
   const invitations = useInvitations(true);
   const revoke = useRevokeInvitation();
-  const revocable = new Set(grantableRoles(role));
 
   if (!invitations.data?.length) return null;
   return (
@@ -170,7 +331,7 @@ function PendingInvitations({ role }: { role: Role | undefined }) {
           <PendingInvitation
             key={i.id}
             invitation={i}
-            canRevoke={revocable.has(i.role)}
+            canRevoke={revocable.includes(i.role)}
             revoking={revoke.isPending && revoke.variables === i.id}
             onRevoke={() => revoke.mutate(i.id)}
           />

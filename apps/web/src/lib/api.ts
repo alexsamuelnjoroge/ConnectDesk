@@ -1,7 +1,4 @@
-import {
-  createApiClient,
-  type Schemas,
-} from "@connectdesk/api-client";
+import { createApiClient, type Schemas } from "@connectdesk/api-client";
 
 /**
  * Typed client for the ConnectDesk API. Requests go to `/api/*` on this
@@ -14,6 +11,7 @@ export const api = createApiClient({
   baseUrl: typeof window === "undefined" ? "" : window.location.origin,
 });
 
+export type { Schemas };
 export type Problem = Schemas["Problem"];
 export type Me = Schemas["MeDto"];
 export type Role = Schemas["RoleDto"];

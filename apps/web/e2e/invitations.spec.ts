@@ -1,31 +1,16 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import {
   PASSWORD,
   input,
+  invite,
   linkFromEmail,
   logIn,
   otherBrowser,
   signUp,
   uniqueEmail,
+  verifiedOwner,
 } from "./helpers";
-
-/** Signs up an owner, confirms their email and returns to the home page. */
-async function verifiedOwner(page: Page, business: string) {
-  const email = uniqueEmail("owner");
-  await signUp(page, "Team Owner", email, business);
-  await page.goto(await linkFromEmail(email, "Confirm your email"));
-  await expect(page.getByText("Email confirmed")).toBeVisible();
-  await page.goto("/");
-  await expect(page.getByText("Invite someone")).toBeVisible();
-}
-
-async function invite(page: Page, email: string) {
-  await input(page, "Email").fill(email);
-  await page.getByRole("button", { name: "Send invitation" }).click();
-  await expect(page.getByText(`Invitation sent to ${email}`)).toBeVisible();
-  await expect(page.getByRole("list", { name: "Pending invitations" })).toContainText(email);
-}
 
 test("a new staff member accepts an invitation", async ({ page, browser }) => {
   const business = `Invite Duka ${Date.now()}`;

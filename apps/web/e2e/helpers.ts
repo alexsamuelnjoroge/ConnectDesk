@@ -87,3 +87,20 @@ export async function linkFromEmail(to: string, subject: string): Promise<string
     .toBeTruthy();
   return link!;
 }
+
+/** Signs up an owner, confirms their email and returns to the home page. */
+export async function verifiedOwner(page: Page, business: string) {
+  const email = uniqueEmail("owner");
+  await signUp(page, "Team Owner", email, business);
+  await page.goto(await linkFromEmail(email, "Confirm your email"));
+  await expect(page.getByText("Email confirmed")).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByText("Invite someone")).toBeVisible();
+}
+
+export async function invite(page: Page, email: string) {
+  await input(page, "Email").fill(email);
+  await page.getByRole("button", { name: "Send invitation" }).click();
+  await expect(page.getByText(`Invitation sent to ${email}`)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Pending invitations" })).toContainText(email);
+}
