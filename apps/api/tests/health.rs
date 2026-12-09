@@ -6,7 +6,8 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use connectdesk_api::{AppState, router};
+use connectdesk_api::{AppState, WebSettings, router};
+use connectdesk_application::auth::AuthSettings;
 use http_body_util::BodyExt;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -32,7 +33,11 @@ async fn get_json(app: Router, uri: &str) -> (StatusCode, serde_json::Value) {
 }
 
 fn app(db: PgPool) -> Router {
-    router(AppState { db })
+    router(AppState::new(
+        db,
+        AuthSettings::default(),
+        WebSettings::local(),
+    ))
 }
 
 #[tokio::test]

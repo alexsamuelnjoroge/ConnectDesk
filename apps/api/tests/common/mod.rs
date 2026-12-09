@@ -1,0 +1,150 @@
+//! Helpers shared by the API integration tests.
+#![allow(dead_code, clippy::unwrap_used)]
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{HeaderMap, Method, Request, StatusCode, header};
+use connectdesk_api::{AppState, WebSettings, router};
+use connectdesk_application::auth::AuthSettings;
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+/// Origin the test app accepts (matches `WebSettings::local()`).
+pub const ORIGIN: &str = "http://localhost:3000";
+pub const PASSWORD: &str = "a long enough password";
+
+pub fn app(pool: PgPool) -> Router {
+    app_with(pool, AuthSettings::default())
+}
+
+pub fn app_with(pool: PgPool, settings: AuthSettings) -> Router {
+    router(AppState::new(pool, settings, WebSettings::local()))
+}
+
+pub struct Resp {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub body: Value,
+}
+
+impl Resp {
+    /// `cd_session=<token>` from `Set-Cookie`, ready to send back.
+    pub fn session_cookie(&self) -> Option<String> {
+        self.set_cookie()
+            .and_then(|c| c.split(';').next().map(str::to_owned))
+            .filter(|c| c.starts_with("cd_session=") && c.len() > "cd_session=".len())
+    }
+
+    pub fn set_cookie(&self) -> Option<&str> {
+        self.headers
+            .get(header::SET_COOKIE)
+            .and_then(|v| v.to_str().ok())
+    }
+}
+
+pub struct Call<'a> {
+    method: Method,
+    uri: &'a str,
+    cookie: Option<&'a str>,
+    origin: Option<&'a str>,
+    body: Option<String>,
+}
+
+pub fn get(uri: &str) -> Call<'_> {
+    Call {
+        method: Method::GET,
+        uri,
+        cookie: None,
+        origin: None,
+        body: None,
+    }
+}
+
+/// A same-origin POST with a JSON body.
+pub fn post<'a>(uri: &'a str, body: Value) -> Call<'a> {
+    Call {
+        method: Method::POST,
+        uri,
+        cookie: None,
+        origin: Some(ORIGIN),
+        body: Some(body.to_string()),
+    }
+}
+
+impl<'a> Call<'a> {
+    pub fn cookie(mut self, cookie: &'a str) -> Self {
+        self.cookie = Some(cookie);
+        self
+    }
+
+    pub fn origin(mut self, origin: Option<&'a str>) -> Self {
+        self.origin = origin;
+        self
+    }
+
+    pub fn raw_body(mut self, body: &str) -> Self {
+        self.body = Some(body.to_owned());
+        self
+    }
+
+    pub async fn send(self, app: &Router) -> Resp {
+        let mut req = Request::builder().method(self.method).uri(self.uri);
+        if let Some(cookie) = self.cookie {
+            req = req.header(header::COOKIE, cookie);
+        }
+        if let Some(origin) = self.origin {
+            req = req.header(header::ORIGIN, origin);
+        }
+        let req = match self.body {
+            Some(body) => req
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body)),
+            None => req.body(Body::empty()),
+        }
+        .unwrap();
+
+        let res = app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let body = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes)
+                .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+        };
+        Resp {
+            status,
+            headers,
+            body,
+        }
+    }
+}
+
+/// Signs up a new owner and returns their session cookie and response.
+pub async fn signup(app: &Router, email: &str, workspace: &str) -> (String, Resp) {
+    let resp = post(
+        "/api/v1/auth/signup",
+        json!({
+            "display_name": "Test Owner",
+            "email": email,
+            "password": PASSWORD,
+            "workspace_name": workspace,
+        }),
+    )
+    .send(app)
+    .await;
+    assert_eq!(resp.status, StatusCode::CREATED, "{}", resp.body);
+    (resp.session_cookie().unwrap(), resp)
+}
+
+pub async fn login(app: &Router, email: &str, password: &str) -> Resp {
+    post(
+        "/api/v1/auth/login",
+        json!({ "email": email, "password": password }),
+    )
+    .send(app)
+    .await
+}

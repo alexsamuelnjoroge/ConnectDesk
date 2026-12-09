@@ -9,6 +9,235 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log in with email and password.",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Logged in; session cookie set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_MeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong email or password, or too many attempts (`invalid_credentials`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log out: ends the session and clears the cookie. Always succeeds.",
+        "operationId": "logout",
+        "responses": {
+          "204": {
+            "description": "Logged out"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The signed-in user and their workspaces.",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "Current user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_MeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in (`unauthenticated`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/signup": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Create an account and a workspace, and log in.",
+        "operationId": "signup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Account and workspace created; session cookie set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_MeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email already registered (`email_taken`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields (`validation_failed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/session/workspace": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Switch the workspace this session acts in.",
+        "operationId": "switch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchWorkspaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Switched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_MeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active membership in that workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspace": {
+      "get": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "The workspace this session acts in.",
+        "operationId": "current",
+        "responses": {
+          "200": {
+            "description": "Current workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_WorkspaceDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace selected (`no_active_workspace`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -64,6 +293,82 @@
   },
   "components": {
     "schemas": {
+      "Data_MeDto": {
+        "type": "object",
+        "description": "Success envelope (CLAUDE.md rule 10): `{ \"data\": ..., \"meta\": {} }`.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "The signed-in user, their workspaces and the one this session acts in.",
+            "required": [
+              "user",
+              "workspaces"
+            ],
+            "properties": {
+              "active_workspace": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/WorkspaceSummaryDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserDto"
+              },
+              "workspaces": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WorkspaceSummaryDto"
+                }
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "Data_WorkspaceDto": {
+        "type": "object",
+        "description": "Success envelope (CLAUDE.md rule 10): `{ \"data\": ..., \"meta\": {} }`.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "time_zone"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "time_zone": {
+                "type": "string",
+                "description": "IANA time zone, e.g. `Africa/Nairobi`."
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
       "HealthResponse": {
         "type": "object",
         "required": [
@@ -78,6 +383,110 @@
           "version": {
             "type": "string",
             "description": "API build version."
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "MeDto": {
+        "type": "object",
+        "description": "The signed-in user, their workspaces and the one this session acts in.",
+        "required": [
+          "user",
+          "workspaces"
+        ],
+        "properties": {
+          "active_workspace": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceSummaryDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserDto"
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceSummaryDto"
+            }
+          }
+        }
+      },
+      "Meta": {
+        "type": "object",
+        "description": "Response metadata. Empty for now; pagination cursors go here."
+      },
+      "Problem": {
+        "type": "object",
+        "description": "Problem details body. `code` is a stable, machine-readable identifier;\n`title` and `detail` are for humans and may change.",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "e.g. `validation_failed`, `invalid_credentials`, `email_taken`."
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProblemField"
+            },
+            "description": "Per-field messages, present for `validation_failed`."
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Always `about:blank`; use `code` to tell problems apart."
+          }
+        }
+      },
+      "ProblemField": {
+        "type": "object",
+        "required": [
+          "field",
+          "message"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
           }
         }
       },
@@ -109,6 +518,123 @@
             "description": "`\"ready\"` or `\"unavailable\"`."
           }
         }
+      },
+      "RoleDto": {
+        "type": "string",
+        "description": "A member's role within a workspace.",
+        "enum": [
+          "owner",
+          "admin",
+          "supervisor",
+          "agent",
+          "analyst",
+          "billing_manager"
+        ]
+      },
+      "SignupRequest": {
+        "type": "object",
+        "required": [
+          "display_name",
+          "email",
+          "password",
+          "workspace_name"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "example": "Wanjiru Kamau"
+          },
+          "email": {
+            "type": "string",
+            "example": "wanjiru@duka.co.ke"
+          },
+          "password": {
+            "type": "string",
+            "description": "12 to 128 characters."
+          },
+          "workspace_name": {
+            "type": "string",
+            "example": "Duka Ltd"
+          }
+        }
+      },
+      "SwitchWorkspaceRequest": {
+        "type": "object",
+        "required": [
+          "workspace_id"
+        ],
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "UserDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "email_verified"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "email_verified": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "WorkspaceDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "time_zone"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string",
+            "description": "IANA time zone, e.g. `Africa/Nairobi`."
+          }
+        }
+      },
+      "WorkspaceSummaryDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleDto",
+            "description": "The signed-in user's role in this workspace."
+          }
+        }
       }
     }
   },
@@ -116,6 +642,14 @@
     {
       "name": "ops",
       "description": "Operational endpoints"
+    },
+    {
+      "name": "auth",
+      "description": "Accounts, login and sessions"
+    },
+    {
+      "name": "workspace",
+      "description": "The active workspace"
     }
   ]
 }

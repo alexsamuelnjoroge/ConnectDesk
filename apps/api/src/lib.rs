@@ -1,16 +1,54 @@
 //! ConnectDesk HTTP API: routes, OpenAPI document and middleware.
 
+pub mod csrf;
+pub mod error;
+pub mod extract;
 pub mod health;
+pub mod routes;
+pub mod session_cookie;
 
-use axum::{Json, Router, routing::get};
+use axum::routing::{get, post};
+use axum::{Json, Router, middleware};
+use connectdesk_application::auth::{AuthService, AuthSettings};
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 use utoipa::OpenApi;
+
+/// Settings that depend on where the web app is served.
+#[derive(Debug, Clone)]
+pub struct WebSettings {
+    /// Origin allowed to make state-changing requests (CSRF check).
+    pub app_origin: String,
+    /// Whether the session cookie is marked `Secure`.
+    pub cookie_secure: bool,
+}
+
+impl WebSettings {
+    /// Local development: web app on http://localhost:3000.
+    pub fn local() -> Self {
+        Self {
+            app_origin: "http://localhost:3000".into(),
+            cookie_secure: false,
+        }
+    }
+}
 
 /// Shared state handed to every handler.
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
+    pub auth: AuthService,
+    pub web: WebSettings,
+}
+
+impl AppState {
+    pub fn new(db: PgPool, auth_settings: AuthSettings, web: WebSettings) -> Self {
+        Self {
+            auth: AuthService::new(db.clone(), auth_settings),
+            db,
+            web,
+        }
+    }
 }
 
 /// The OpenAPI 3.1 document, generated from the handlers' annotations.
@@ -21,17 +59,43 @@ pub struct AppState {
         description = "ConnectDesk business communications API",
         license(name = "Proprietary")
     ),
-    paths(health::health, health::ready),
-    tags((name = "ops", description = "Operational endpoints"))
+    paths(
+        health::health,
+        health::ready,
+        routes::auth::signup,
+        routes::auth::login,
+        routes::auth::logout,
+        routes::auth::me,
+        routes::workspace::switch,
+        routes::workspace::current,
+    ),
+    tags(
+        (name = "ops", description = "Operational endpoints"),
+        (name = "auth", description = "Accounts, login and sessions"),
+        (name = "workspace", description = "The active workspace")
+    )
 )]
 pub struct ApiDoc;
 
 /// Builds the application router.
 pub fn router(state: AppState) -> Router {
+    let api_v1 = Router::new()
+        .route("/auth/signup", post(routes::auth::signup))
+        .route("/auth/login", post(routes::auth::login))
+        .route("/auth/logout", post(routes::auth::logout))
+        .route("/auth/me", get(routes::auth::me))
+        .route("/session/workspace", post(routes::workspace::switch))
+        .route("/workspace", get(routes::workspace::current))
+        .route("/openapi.json", get(openapi_json))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            csrf::require_same_origin,
+        ));
+
     Router::new()
         .route("/health", get(health::health))
         .route("/health/ready", get(health::ready))
-        .route("/api/v1/openapi.json", get(openapi_json))
+        .nest("/api/v1", api_v1)
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

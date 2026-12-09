@@ -33,6 +33,9 @@ jobs:
           --health-retries 10
     env:
       CARGO_TERM_COLOR: always
+      # Compile sqlx::query! macros from the committed .sqlx/ metadata; the
+      # service database is empty until tests migrate it.
+      SQLX_OFFLINE: "true"
       # Used by #[sqlx::test], which creates a throwaway database per test.
       DATABASE_URL: postgres://connectdesk:connectdesk@localhost:5432/connectdesk
     steps:

@@ -21,11 +21,16 @@ pub struct ApiConfig {
     pub database_url: String,
     /// Upper bound on pooled database connections.
     pub database_max_connections: u32,
+    /// Origin of the web app, e.g. `https://app.example.com`. State-changing
+    /// requests must come from it (CSRF check). An `https` origin also
+    /// makes the session cookie `Secure`.
+    pub app_origin: String,
 }
 
 impl ApiConfig {
     pub const DEFAULT_BIND_ADDR: &'static str = "127.0.0.1:8080";
     pub const DEFAULT_DATABASE_MAX_CONNECTIONS: u32 = 10;
+    pub const DEFAULT_APP_ORIGIN: &'static str = "http://localhost:3000";
 
     /// Reads configuration from the process environment.
     pub fn from_env() -> Result<Self, ConfigError> {
@@ -54,12 +59,39 @@ impl ApiConfig {
                 reason: "must be at least 1".into(),
             });
         }
+        let app_origin = parse_origin(
+            lookup("APP_ORIGIN").unwrap_or_else(|| Self::DEFAULT_APP_ORIGIN.to_owned()),
+        )?;
         Ok(Self {
             bind_addr,
             database_url,
             database_max_connections,
+            app_origin,
         })
     }
+
+    /// Cookies are `Secure` unless the app is served over plain http
+    /// (local development).
+    pub fn cookie_secure(&self) -> bool {
+        self.app_origin.starts_with("https://")
+    }
+}
+
+/// Accepts `scheme://host[:port]` with no path, as browsers send in `Origin`.
+fn parse_origin(raw: String) -> Result<String, ConfigError> {
+    let value = raw.trim().trim_end_matches('/').to_owned();
+    let invalid = |reason: &str| ConfigError::Invalid {
+        name: "APP_ORIGIN",
+        reason: reason.into(),
+    };
+    let rest = value
+        .strip_prefix("https://")
+        .or_else(|| value.strip_prefix("http://"))
+        .ok_or_else(|| invalid("must start with http:// or https://"))?;
+    if rest.is_empty() || rest.contains('/') || rest.contains(char::is_whitespace) {
+        return Err(invalid("must be scheme://host[:port] without a path"));
+    }
+    Ok(value)
 }
 
 /// Hand-written so the database password can never reach a log line.
@@ -69,6 +101,7 @@ impl fmt::Debug for ApiConfig {
             .field("bind_addr", &self.bind_addr)
             .field("database_url", &"<redacted>")
             .field("database_max_connections", &self.database_max_connections)
+            .field("app_origin", &self.app_origin)
             .finish()
     }
 }
@@ -139,6 +172,31 @@ mod tests {
         assert!(ApiConfig::from_lookup(bad_addr).is_err());
         let zero = lookup(&[("DATABASE_URL", URL), ("DATABASE_MAX_CONNECTIONS", "0")]);
         assert!(ApiConfig::from_lookup(zero).is_err());
+    }
+
+    #[test]
+    fn app_origin_defaults_and_validates() {
+        let cfg = ApiConfig::from_lookup(lookup(&[("DATABASE_URL", URL)])).unwrap();
+        assert_eq!(cfg.app_origin, "http://localhost:3000");
+        assert!(!cfg.cookie_secure());
+
+        let cfg = ApiConfig::from_lookup(lookup(&[
+            ("DATABASE_URL", URL),
+            ("APP_ORIGIN", "https://app.example.com/"),
+        ]))
+        .unwrap();
+        assert_eq!(cfg.app_origin, "https://app.example.com");
+        assert!(cfg.cookie_secure());
+
+        for bad in [
+            "app.example.com",
+            "https://",
+            "https://a.com/path",
+            "ftp://a.com",
+        ] {
+            let vars = [("DATABASE_URL", URL), ("APP_ORIGIN", bad)];
+            assert!(ApiConfig::from_lookup(lookup(&vars)).is_err(), "{bad}");
+        }
     }
 
     #[test]
