@@ -89,6 +89,19 @@ pub fn get(uri: &str) -> Call<'_> {
     }
 }
 
+/// A same-origin PATCH with a JSON body.
+pub fn patch<'a>(uri: &'a str, body: Value) -> Call<'a> {
+    Call {
+        method: Method::PATCH,
+        uri,
+        cookie: None,
+        origin: Some(ORIGIN),
+        body: Some(body.to_string()),
+        peer: None,
+        forwarded_for: None,
+    }
+}
+
 /// A same-origin DELETE.
 pub fn delete(uri: &str) -> Call<'_> {
     Call {

@@ -10,7 +10,7 @@ pub mod rate_limit;
 pub mod routes;
 pub mod session_cookie;
 
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router, middleware};
 use connectdesk_application::auth::{AuthService, AuthSettings};
 use connectdesk_application::emails::AppLinks;
@@ -98,7 +98,10 @@ impl AppState {
         routes::invitations::revoke_invitation,
         routes::invitations::preview_invitation,
         routes::invitations::accept_invitation,
-        routes::invitations::list_members,
+        routes::members::list_members,
+        routes::members::change_member_role,
+        routes::members::deactivate_member,
+        routes::members::reactivate_member,
         routes::audit::list_audit_events,
     ),
     tags(
@@ -161,7 +164,16 @@ pub fn router(state: AppState) -> Router {
             "/invitations/accept",
             post(routes::invitations::accept_invitation).layer(limited(Policy::TokenRedeem)),
         )
-        .route("/members", get(routes::invitations::list_members))
+        .route("/members", get(routes::members::list_members))
+        .route("/members/{id}", patch(routes::members::change_member_role))
+        .route(
+            "/members/{id}/deactivate",
+            post(routes::members::deactivate_member),
+        )
+        .route(
+            "/members/{id}/reactivate",
+            post(routes::members::reactivate_member),
+        )
         .route("/audit-events", get(routes::audit::list_audit_events))
         .route("/openapi.json", get(openapi_json))
         .layer(middleware::from_fn_with_state(

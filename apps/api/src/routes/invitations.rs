@@ -1,4 +1,4 @@
-//! `/api/v1/invitations*` and `/api/v1/members`.
+//! `/api/v1/invitations*`.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -6,7 +6,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
 use connectdesk_application::invitations::{
-    AcceptInput, Invitation, InvitationPreview, InviteInput, Member,
+    AcceptInput, Invitation, InvitationPreview, InviteInput,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -82,32 +82,6 @@ pub struct AcceptInvitationRequest {
     pub display_name: Option<String>,
     /// Required when no account exists for the invited email. 12 to 128 characters.
     pub password: Option<String>,
-}
-
-#[derive(Serialize, ToSchema)]
-pub struct MemberDto {
-    pub membership_id: Uuid,
-    pub user_id: Uuid,
-    pub display_name: String,
-    pub email: String,
-    pub role: RoleDto,
-    /// False for deactivated members.
-    pub active: bool,
-    pub joined_at: DateTime<Utc>,
-}
-
-impl From<Member> for MemberDto {
-    fn from(m: Member) -> Self {
-        Self {
-            membership_id: m.membership_id,
-            user_id: m.user_id,
-            display_name: m.display_name,
-            email: m.email,
-            role: m.role.into(),
-            active: m.active,
-            joined_at: m.joined_at,
-        }
-    }
 }
 
 /// Invite someone to the active workspace by email. Owners and
@@ -249,24 +223,4 @@ pub async fn accept_invitation(
         }
         None => Ok(Json(Data::new(MeDto::from(accepted.me))).into_response()),
     }
-}
-
-/// Members of the active workspace, active first.
-#[utoipa::path(
-    get,
-    path = "/api/v1/members",
-    tag = "workspace",
-    responses(
-        (status = 200, description = "Members", body = Data<Vec<MemberDto>>),
-        (status = 403, description = "No workspace selected (`no_active_workspace`)", body = Problem),
-    )
-)]
-pub async fn list_members(
-    State(state): State<AppState>,
-    Tenant(ctx): Tenant,
-) -> ApiResult<Json<Data<Vec<MemberDto>>>> {
-    let members = state.auth.list_members(&ctx).await?;
-    Ok(Json(Data::new(
-        members.into_iter().map(Into::into).collect(),
-    )))
 }

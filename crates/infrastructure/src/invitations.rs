@@ -277,3 +277,107 @@ pub async fn list_members(
     .fetch_all(conn)
     .await
 }
+
+/// A membership as locked for a change.
+#[derive(Debug, Clone)]
+pub struct LockedMembership {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub role: String,
+    pub status: String,
+}
+
+/// Locks the given memberships and every active owner of the workspace, in
+/// id order (a fixed order, so concurrent changes can't deadlock), and
+/// returns them. Rows changed by a transaction that committed while this
+/// one waited are re-read, so the result reflects the latest state.
+pub async fn lock_for_member_change(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    membership_ids: &[Uuid],
+) -> Result<Vec<LockedMembership>, sqlx::Error> {
+    sqlx::query_as!(
+        LockedMembership,
+        "SELECT id, user_id, role, status FROM memberships
+         WHERE tenant_id = $1
+           AND (id = ANY($2) OR (role = 'owner' AND status = 'active'))
+         ORDER BY id
+         FOR UPDATE",
+        tenant_id,
+        membership_ids,
+    )
+    .fetch_all(conn)
+    .await
+}
+
+pub async fn set_membership_role(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    membership_id: Uuid,
+    role: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE memberships SET role = $3 WHERE tenant_id = $1 AND id = $2",
+        tenant_id,
+        membership_id,
+        role,
+    )
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+pub async fn set_membership_status(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    membership_id: Uuid,
+    status: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE memberships SET status = $3 WHERE tenant_id = $1 AND id = $2",
+        tenant_id,
+        membership_id,
+        status,
+    )
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+/// One member of the workspace.
+pub async fn member(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    membership_id: Uuid,
+) -> Result<Option<MemberRow>, sqlx::Error> {
+    sqlx::query_as!(
+        MemberRow,
+        r#"SELECT m.id AS "membership_id!", u.id AS "user_id!", u.display_name AS "display_name!",
+                  u.email::text AS "email!", m.role AS "role!", m.status AS "status!",
+                  m.created_at AS "joined_at!"
+           FROM memberships m JOIN users u ON u.id = m.user_id
+           WHERE m.tenant_id = $1 AND m.id = $2"#,
+        tenant_id,
+        membership_id,
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+/// Sessions of the user that act in this workspace stop doing so (after
+/// the user is deactivated there). Their other workspaces are untouched.
+pub async fn unset_sessions_tenant(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    user_id: Uuid,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE sessions SET active_tenant_id = NULL
+         WHERE user_id = $1 AND active_tenant_id = $2",
+        user_id,
+        tenant_id,
+    )
+    .execute(conn)
+    .await
+    .map(|r| r.rows_affected())
+}

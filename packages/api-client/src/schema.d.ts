@@ -260,6 +260,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a member's role. Owners may change anyone else; administrators
+         *     may change members who are not owners, to any role but owner.
+         */
+        patch: operations["change_member_role"];
+        trace?: never;
+    };
+    "/api/v1/members/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deactivate a member: they lose access to this workspace immediately. */
+        post: operations["deactivate_member"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{id}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give a deactivated member access again, with their previous role. */
+        post: operations["reactivate_member"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session/workspace": {
         parameters: {
             query?: never;
@@ -366,6 +420,9 @@ export interface components {
             /** @example membership */
             resource_type: string;
         };
+        ChangeRoleRequest: {
+            role: components["schemas"]["RoleDto"];
+        };
         /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
         Data_InvitationDto: {
             data: {
@@ -408,6 +465,23 @@ export interface components {
                 active_workspace?: components["schemas"]["WorkspaceSummaryDto"] | null;
                 user: components["schemas"]["UserDto"];
                 workspaces: components["schemas"]["WorkspaceSummaryDto"][];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
+        Data_MemberDto: {
+            data: {
+                /** @description False for deactivated members. */
+                active: boolean;
+                display_name: string;
+                email: string;
+                /** Format: date-time */
+                joined_at: string;
+                /** Format: uuid */
+                membership_id: string;
+                role: components["schemas"]["RoleDto"];
+                /** Format: uuid */
+                user_id: string;
             };
             meta: components["schemas"]["Meta"];
         };
@@ -1196,6 +1270,151 @@ export interface operations {
             };
             /** @description No workspace selected (`no_active_workspace`) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_member_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Membership id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description The member, changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_MemberDto"];
+                };
+            };
+            /** @description Role not allowed (`forbidden`), or your own membership (`cannot_change_self`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such member in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Would leave the workspace without an owner (`last_owner`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deactivate_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Membership id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member, deactivated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_MemberDto"];
+                };
+            };
+            /** @description Role not allowed (`forbidden`), or your own membership (`cannot_change_self`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such member in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Would leave the workspace without an owner (`last_owner`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reactivate_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Membership id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member, active */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_MemberDto"];
+                };
+            };
+            /** @description Role not allowed (`forbidden`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such member in this workspace */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

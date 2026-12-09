@@ -4,6 +4,7 @@ pub mod account;
 pub mod audit;
 pub mod auth;
 pub mod invitations;
+pub mod members;
 pub mod workspace;
 
 use connectdesk_application::auth::{Me, WorkspaceSummary};
