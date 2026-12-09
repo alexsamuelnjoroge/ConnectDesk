@@ -72,6 +72,12 @@ After changing **SQL in `query!` macros**: `cargo sqlx prepare --workspace` and 
 After changing **API endpoints/schemas**: `cargo run -p connectdesk-api --bin export-openapi`,
 then `pnpm --filter @connectdesk/api-client generate`, and commit both (tests/CI check this).
 
+Adding a **tenant-owned table**: `tenant_id uuid NOT NULL REFERENCES workspaces (id)` plus an
+index leading with `tenant_id` (`crates/infrastructure/tests/tenancy_schema.rs` enforces it).
+Adding an **endpoint**: classify it in `apps/api/tests/isolation.rs`; if it touches workspace
+data, check `ctx.require(Permission::…)` first and write a cross-tenant test. Sensitive changes
+write an audit event in the same transaction (ADR-0002).
+
 ## Engineering rules (non-negotiable)
 1. PostgreSQL is the source of truth. Every tenant-owned table has `tenant_id`; never trust a
    client-supplied tenant id — derive it from the authenticated session/membership.

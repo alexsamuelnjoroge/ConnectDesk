@@ -142,6 +142,10 @@ Table `audit_events`:
 - **HTTP tests:** for each tenant-owned resource, a test with two workspaces checks that lists
   don't leak and that reading or changing the other workspace's ids answers `404` with nothing
   changed.
+- **Route inventory** (`apps/api/tests/isolation.rs`): every operation in the OpenAPI document is
+  classified as public, logged-in or workspace-scoped, and a workspace-scoped one names its
+  cross-tenant test, which must exist. An unclassified new endpoint fails the build. The same
+  file calls every non-public endpoint without a session and expects `401`.
 - **PostgreSQL Row-Level Security: deferred.** It needs a per-transaction `SET LOCAL` of the
   tenant id on pooled connections and a non-owner database role, which is real complexity. The
   application checks above are enforced and tested. Revisit before general availability, or
