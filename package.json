@@ -1,0 +1,14 @@
+{
+  "name": "connectdesk",
+  "private": true,
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "node": ">=24.15"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @connectdesk/web dev",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test"
+  }
+}

@@ -1,0 +1,8 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Native build scripts pnpm should not run (not needed for development).
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
