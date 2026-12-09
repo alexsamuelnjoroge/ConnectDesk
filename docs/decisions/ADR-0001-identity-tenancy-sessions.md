@@ -155,3 +155,11 @@ All proposals were accepted as written. Any of them can be revisited later with 
    first login.
 4. Password reset is built in Sprint 2.
 5. Email is sent directly from the request until the Sprint 4 outbox and job queue replace it.
+
+## Amendments
+
+**2026-12-09: sign-up reports a taken email.** Decision 3 said sign-up would not reveal whether an
+email is registered, but decision 8 logs new users in immediately, and the two conflict: a
+"successful" sign-up for a taken email cannot log anyone in. Sign-up therefore answers
+`409 email_taken`. Login and password reset still reveal nothing, and the per-IP rate limit
+(decision 7) limits the use of sign-up to probe for addresses.
