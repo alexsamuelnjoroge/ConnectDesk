@@ -63,6 +63,12 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
+      # openapi.json itself is checked against the Rust code by a cargo test.
+      - name: Generated API client is up to date
+        run: |
+          pnpm --filter @connectdesk/api-client generate
+          git diff --exit-code -- packages/api-client/src/schema.d.ts \
+            || { echo "::error::Run 'pnpm --filter @connectdesk/api-client generate' and commit the result."; exit 1; }
       - name: Lint
         run: pnpm lint
       - name: Typecheck
