@@ -11,9 +11,12 @@ workspace = true
 [dependencies]
 anyhow = "1.0.105"
 axum = "0.8.9"
+connectdesk-infrastructure = { version = "0.1.0", path = "../../crates/infrastructure" }
 connectdesk-shared = { version = "0.1.0", path = "../../crates/shared" }
+dotenvy = "0.15.7"
 serde = { version = "1.0.230", features = ["derive"] }
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal", "time"] }
 tower-http = { version = "0.7.1", features = ["trace"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }

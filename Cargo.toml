@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/api", "crates/shared"]
+members = ["apps/api", "crates/infrastructure", "crates/shared"]
 
 [workspace.package]
 edition = "2024"
