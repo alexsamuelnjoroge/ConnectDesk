@@ -16,7 +16,11 @@ pub struct AppState {
 /// The OpenAPI 3.1 document, generated from the handlers' annotations.
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "ConnectDesk API", description = "ConnectDesk business communications API"),
+    info(
+        title = "ConnectDesk API",
+        description = "ConnectDesk business communications API",
+        license(name = "Proprietary")
+    ),
     paths(health::health, health::ready),
     tags((name = "ops", description = "Operational endpoints"))
 )]

@@ -1,0 +1,121 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ConnectDesk API",
+    "description": "ConnectDesk business communications API",
+    "license": {
+      "name": "Proprietary"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Reports that the API process is alive.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "The API is alive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Reports whether the API can serve traffic (PostgreSQL reachable).",
+        "operationId": "ready",
+        "responses": {
+          "200": {
+            "description": "Ready to serve traffic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "version"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Always `\"ok\"` when the process is serving requests."
+          },
+          "version": {
+            "type": "string",
+            "description": "API build version."
+          }
+        }
+      },
+      "ReadinessChecks": {
+        "type": "object",
+        "required": [
+          "database"
+        ],
+        "properties": {
+          "database": {
+            "type": "string",
+            "description": "`\"ok\"` or `\"failed\"`. Error details go to the logs, not the response."
+          }
+        }
+      },
+      "ReadinessResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/ReadinessChecks",
+            "description": "Result of each dependency check."
+          },
+          "status": {
+            "type": "string",
+            "description": "`\"ready\"` or `\"unavailable\"`."
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "ops",
+      "description": "Operational endpoints"
+    }
+  ]
+}
