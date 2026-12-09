@@ -31,6 +31,15 @@ pub enum AppError {
     #[error("conflict: {code}")]
     Conflict { code: &'static str, message: String },
 
+    /// An emailed link's token is unknown, expired or already used. The
+    /// cases are indistinguishable on purpose.
+    #[error("invalid or expired token")]
+    InvalidToken,
+
+    /// Too many requests; try again after `retry_after`.
+    #[error("rate limited")]
+    RateLimited { retry_after: std::time::Duration },
+
     /// Unexpected failure. Details are logged, never shown to clients.
     #[error("internal error: {0}")]
     Internal(String),

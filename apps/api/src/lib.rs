@@ -10,6 +10,8 @@ pub mod session_cookie;
 use axum::routing::{get, post};
 use axum::{Json, Router, middleware};
 use connectdesk_application::auth::{AuthService, AuthSettings};
+use connectdesk_application::emails::AppLinks;
+use connectdesk_infrastructure::mail::Mailer;
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 use utoipa::OpenApi;
@@ -42,9 +44,10 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(db: PgPool, auth_settings: AuthSettings, web: WebSettings) -> Self {
+    pub fn new(db: PgPool, auth_settings: AuthSettings, web: WebSettings, mailer: Mailer) -> Self {
+        let links = AppLinks::new(web.app_origin.clone());
         Self {
-            auth: AuthService::new(db.clone(), auth_settings),
+            auth: AuthService::new(db.clone(), auth_settings, mailer, links),
             db,
             web,
         }
@@ -66,6 +69,10 @@ impl AppState {
         routes::auth::login,
         routes::auth::logout,
         routes::auth::me,
+        routes::account::verify_email,
+        routes::account::resend_verification,
+        routes::account::request_password_reset,
+        routes::account::reset_password,
         routes::workspace::switch,
         routes::workspace::current,
     ),
@@ -84,6 +91,19 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/login", post(routes::auth::login))
         .route("/auth/logout", post(routes::auth::logout))
         .route("/auth/me", get(routes::auth::me))
+        .route("/auth/verify-email", post(routes::account::verify_email))
+        .route(
+            "/auth/verify-email/resend",
+            post(routes::account::resend_verification),
+        )
+        .route(
+            "/auth/password-reset",
+            post(routes::account::request_password_reset),
+        )
+        .route(
+            "/auth/password-reset/confirm",
+            post(routes::account::reset_password),
+        )
         .route("/session/workspace", post(routes::workspace::switch))
         .route("/workspace", get(routes::workspace::current))
         .route("/openapi.json", get(openapi_json))

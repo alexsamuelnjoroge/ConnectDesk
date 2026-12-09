@@ -6,6 +6,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use connectdesk_api::{AppState, WebSettings, router};
 use connectdesk_application::auth::AuthSettings;
+use connectdesk_infrastructure::mail::{CaptureMailer, Mailer, OutgoingEmail};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -20,7 +21,29 @@ pub fn app(pool: PgPool) -> Router {
 }
 
 pub fn app_with(pool: PgPool, settings: AuthSettings) -> Router {
-    router(AppState::new(pool, settings, WebSettings::local()))
+    app_with_mail(pool, settings).0
+}
+
+/// The app plus the emails it sends.
+pub fn app_with_mail(pool: PgPool, settings: AuthSettings) -> (Router, CaptureMailer) {
+    let capture = CaptureMailer::default();
+    let state = AppState::new(
+        pool,
+        settings,
+        WebSettings::local(),
+        Mailer::Capture(capture.clone()),
+    );
+    (router(state), capture)
+}
+
+/// The token from the `#token=` link in an email.
+pub fn token_in(email: &OutgoingEmail) -> String {
+    let start = email.text.find("#token=").unwrap() + "#token=".len();
+    email.text[start..]
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .to_owned()
 }
 
 pub struct Resp {

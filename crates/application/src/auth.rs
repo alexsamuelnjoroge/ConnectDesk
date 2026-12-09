@@ -6,11 +6,13 @@ use std::time::Duration;
 
 use connectdesk_domain::identity::{Email, Name, Password, Role};
 use connectdesk_domain::validation::Validator;
-use connectdesk_infrastructure::identity as repo;
+use connectdesk_infrastructure::identity::{self as repo, TokenPurpose};
+use connectdesk_infrastructure::mail::Mailer;
 use connectdesk_infrastructure::security::{self, OpaqueToken, SecurityError, Verification};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use crate::emails::{self, AppLinks};
 use crate::error::{AppError, AppResult};
 
 // ------------------------------------------------------------- settings
@@ -26,6 +28,12 @@ pub struct AuthSettings {
     /// Failed logins for one email within `lockout_window` before refusing.
     pub lockout_threshold: i64,
     pub lockout_window: Duration,
+    /// How long an email-verification link works.
+    pub verify_email_token_lifetime: Duration,
+    /// How long a password-reset link works.
+    pub reset_password_token_lifetime: Duration,
+    /// Minimum gap between two verification or reset emails to one user.
+    pub email_resend_interval: Duration,
 }
 
 impl Default for AuthSettings {
@@ -37,6 +45,9 @@ impl Default for AuthSettings {
             session_touch_interval: Duration::from_secs(60),
             lockout_threshold: 10,
             lockout_window: Duration::from_secs(15 * 60),
+            verify_email_token_lifetime: Duration::from_secs(48 * 3600),
+            reset_password_token_lifetime: Duration::from_secs(3600),
+            email_resend_interval: Duration::from_secs(60),
         }
     }
 }
@@ -167,13 +178,20 @@ pub struct WorkspaceDetails {
 
 #[derive(Clone)]
 pub struct AuthService {
-    pool: PgPool,
-    settings: AuthSettings,
+    pub(crate) pool: PgPool,
+    pub(crate) settings: AuthSettings,
+    pub(crate) mailer: Mailer,
+    pub(crate) links: AppLinks,
 }
 
 impl AuthService {
-    pub fn new(pool: PgPool, settings: AuthSettings) -> Self {
-        Self { pool, settings }
+    pub fn new(pool: PgPool, settings: AuthSettings, mailer: Mailer, links: AppLinks) -> Self {
+        Self {
+            pool,
+            settings,
+            mailer,
+            links,
+        }
     }
 
     pub fn settings(&self) -> &AuthSettings {
@@ -237,10 +255,18 @@ impl AuthService {
         let session = self
             .create_session(&mut tx, user_id, Some(tenant_id), &client)
             .await?;
+        let verify_token = self
+            .issue_user_token(&mut tx, user_id, TokenPurpose::VerifyEmail)
+            .await?;
         let me = load_me(&mut tx, user_id, Some(tenant_id)).await?;
         tx.commit().await?;
 
         tracing::info!(%user_id, %tenant_id, "signup: user and workspace created");
+        self.mailer.dispatch(emails::verify_email(
+            &me.user.email,
+            &me.user.display_name,
+            &self.links.verify_email(&verify_token),
+        ));
         Ok((session, me))
     }
 
@@ -417,6 +443,23 @@ impl AuthService {
         Ok((sessions, failures))
     }
 
+    /// Stores a new single-use token and returns its secret, for a link.
+    pub(crate) async fn issue_user_token(
+        &self,
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        purpose: TokenPurpose,
+    ) -> AppResult<String> {
+        let lifetime = match purpose {
+            TokenPurpose::VerifyEmail => self.settings.verify_email_token_lifetime,
+            TokenPurpose::ResetPassword => self.settings.reset_password_token_lifetime,
+        };
+        let token = OpaqueToken::generate().map_err(|e| AppError::internal("user token", e))?;
+        repo::insert_user_token(conn, user_id, purpose, &token.hash, lifetime.as_secs_f64())
+            .await?;
+        Ok(token.secret)
+    }
+
     async fn create_session(
         &self,
         conn: &mut PgConnection,
@@ -503,7 +546,7 @@ fn truncate_chars(s: &str, max: usize) -> &str {
 }
 
 /// Runs CPU-heavy security work off the async runtime.
-async fn blocking<T, F>(f: F) -> AppResult<T>
+pub(crate) async fn blocking<T, F>(f: F) -> AppResult<T>
 where
     F: FnOnce() -> Result<T, SecurityError> + Send + 'static,
     T: Send + 'static,

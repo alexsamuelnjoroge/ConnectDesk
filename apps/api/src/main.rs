@@ -4,11 +4,40 @@ use std::time::Duration;
 use anyhow::Context;
 use connectdesk_api::{AppState, WebSettings};
 use connectdesk_application::auth::{AuthService, AuthSettings};
-use connectdesk_shared::config::ApiConfig;
+use connectdesk_infrastructure::mail::{Mailer, SmtpSecurity, SmtpSettings};
+use connectdesk_shared::config::{ApiConfig, SmtpConfig, SmtpSecurityMode};
 use tracing_subscriber::EnvFilter;
 
 /// Deletes dead sessions and old login-failure records at startup and then
 /// hourly. Moves to the job queue in Sprint 4 (ADR-0001 decision 4).
+fn mailer(config: &ApiConfig) -> anyhow::Result<Mailer> {
+    let SmtpConfig {
+        host,
+        port,
+        security,
+        username,
+        password,
+        from,
+    } = config.smtp.clone();
+    if security == SmtpSecurityMode::None && config.cookie_secure() {
+        tracing::warn!("SMTP_SECURITY=none with an https APP_ORIGIN: email is sent unencrypted");
+    }
+    let security = match security {
+        SmtpSecurityMode::None => SmtpSecurity::None,
+        SmtpSecurityMode::StartTls => SmtpSecurity::StartTls,
+        SmtpSecurityMode::Tls => SmtpSecurity::Tls,
+    };
+    Mailer::smtp(SmtpSettings {
+        host,
+        port,
+        security,
+        username,
+        password,
+        from,
+    })
+    .context("invalid SMTP settings")
+}
+
 fn spawn_auth_cleanup(auth: AuthService) {
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(3600));
@@ -47,7 +76,7 @@ async fn main() -> anyhow::Result<()> {
         cookie_secure: config.cookie_secure(),
         app_origin: config.app_origin.clone(),
     };
-    let state = AppState::new(db, AuthSettings::default(), web);
+    let state = AppState::new(db, AuthSettings::default(), web, mailer(&config)?);
     spawn_auth_cleanup(state.auth.clone());
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr)

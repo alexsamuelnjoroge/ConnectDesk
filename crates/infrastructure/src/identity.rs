@@ -369,3 +369,141 @@ pub async fn delete_old_login_failures(
     .await
     .map(|r| r.rows_affected())
 }
+
+// ---------------------------------------------- user tokens (verify/reset)
+
+/// What a [`user_tokens`] row authorizes. Values match the database CHECK.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenPurpose {
+    VerifyEmail,
+    ResetPassword,
+}
+
+impl TokenPurpose {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            TokenPurpose::VerifyEmail => "verify_email",
+            TokenPurpose::ResetPassword => "reset_password",
+        }
+    }
+}
+
+pub async fn insert_user_token(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    purpose: TokenPurpose,
+    token_hash: &[u8; 32],
+    lifetime_secs: f64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO user_tokens (id, user_id, purpose, token_hash, expires_at)
+         VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))",
+        new_id(),
+        user_id,
+        purpose.as_str(),
+        token_hash.as_slice(),
+        lifetime_secs,
+    )
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+/// Whether a token of this purpose was issued to the user within the last
+/// `within_secs` (used to throttle repeat emails).
+pub async fn user_token_issued_recently(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    purpose: TokenPurpose,
+    within_secs: f64,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM user_tokens
+               WHERE user_id = $1 AND purpose = $2
+                 AND created_at > now() - make_interval(secs => $3)
+           ) AS "exists!""#,
+        user_id,
+        purpose.as_str(),
+        within_secs,
+    )
+    .fetch_one(conn)
+    .await
+}
+
+/// Marks a live token as used and returns its user, atomically: a token can
+/// be redeemed exactly once, even under concurrent requests.
+pub async fn consume_user_token(
+    conn: &mut PgConnection,
+    token_hash: &[u8; 32],
+    purpose: TokenPurpose,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "UPDATE user_tokens SET used_at = now()
+         WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
+         RETURNING user_id",
+        token_hash.as_slice(),
+        purpose.as_str(),
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+/// Retires every unused token of this purpose for the user.
+pub async fn retire_user_tokens(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    purpose: TokenPurpose,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE user_tokens SET used_at = now()
+         WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL",
+        user_id,
+        purpose.as_str(),
+    )
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+pub async fn mark_email_verified(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE users SET email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1",
+        user_id,
+    )
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+/// Ends every session of the user (after a password reset).
+pub async fn delete_user_sessions(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query!("DELETE FROM sessions WHERE user_id = $1", user_id)
+        .execute(conn)
+        .await
+        .map(|r| r.rows_affected())
+}
+
+/// Looks a user up by email (case-insensitive).
+pub async fn find_user_by_email(
+    conn: &mut PgConnection,
+    email: &str,
+) -> Result<Option<UserProfile>, sqlx::Error> {
+    sqlx::query_as!(
+        UserProfile,
+        r#"SELECT id,
+                  email::text AS "email!",
+                  display_name,
+                  (email_verified_at IS NOT NULL) AS "email_verified!"
+           FROM users WHERE email = $1::text::citext"#,
+        email,
+    )
+    .fetch_optional(conn)
+    .await
+}
