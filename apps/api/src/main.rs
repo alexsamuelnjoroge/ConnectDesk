@@ -75,6 +75,7 @@ async fn main() -> anyhow::Result<()> {
     let web = WebSettings {
         cookie_secure: config.cookie_secure(),
         app_origin: config.app_origin.clone(),
+        trusted_proxies: config.trusted_proxies.clone(),
     };
     let state = AppState::new(db, AuthSettings::default(), web, mailer(&config)?);
     spawn_auth_cleanup(state.auth.clone());

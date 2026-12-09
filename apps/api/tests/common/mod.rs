@@ -73,6 +73,8 @@ pub struct Call<'a> {
     cookie: Option<&'a str>,
     origin: Option<&'a str>,
     body: Option<String>,
+    peer: Option<std::net::SocketAddr>,
+    forwarded_for: Option<&'a str>,
 }
 
 pub fn get(uri: &str) -> Call<'_> {
@@ -82,6 +84,8 @@ pub fn get(uri: &str) -> Call<'_> {
         cookie: None,
         origin: None,
         body: None,
+        peer: None,
+        forwarded_for: None,
     }
 }
 
@@ -93,6 +97,8 @@ pub fn delete(uri: &str) -> Call<'_> {
         cookie: None,
         origin: Some(ORIGIN),
         body: None,
+        peer: None,
+        forwarded_for: None,
     }
 }
 
@@ -104,6 +110,8 @@ pub fn post<'a>(uri: &'a str, body: Value) -> Call<'a> {
         cookie: None,
         origin: Some(ORIGIN),
         body: Some(body.to_string()),
+        peer: None,
+        forwarded_for: None,
     }
 }
 
@@ -115,6 +123,18 @@ impl<'a> Call<'a> {
 
     pub fn origin(mut self, origin: Option<&'a str>) -> Self {
         self.origin = origin;
+        self
+    }
+
+    /// Sets the client address, as `axum::serve` does (rate limits key on it).
+    pub fn client_ip(mut self, ip: &str) -> Self {
+        self.peer = Some(std::net::SocketAddr::new(ip.parse().unwrap(), 40000));
+        self
+    }
+
+    /// Sets `X-Forwarded-For`, as a proxy in front of the API would.
+    pub fn forwarded_for(mut self, value: &'a str) -> Self {
+        self.forwarded_for = Some(value);
         self
     }
 
@@ -130,6 +150,12 @@ impl<'a> Call<'a> {
         }
         if let Some(origin) = self.origin {
             req = req.header(header::ORIGIN, origin);
+        }
+        if let Some(value) = self.forwarded_for {
+            req = req.header("x-forwarded-for", value);
+        }
+        if let Some(peer) = self.peer {
+            req = req.extension(axum::extract::ConnectInfo(peer));
         }
         let req = match self.body {
             Some(body) => req

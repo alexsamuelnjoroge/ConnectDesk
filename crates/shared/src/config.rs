@@ -1,7 +1,7 @@
 //! Configuration loaded from environment variables.
 
 use std::fmt;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 /// Errors raised while reading configuration.
 #[derive(Debug, thiserror::Error)]
@@ -27,6 +27,9 @@ pub struct ApiConfig {
     pub app_origin: String,
     /// Outgoing email (Mailpit locally).
     pub smtp: SmtpConfig,
+    /// Proxies allowed to report the client address in `X-Forwarded-For`
+    /// (the Next.js server, a load balancer). Default: this machine only.
+    pub trusted_proxies: Vec<IpAddr>,
 }
 
 /// How to reach the SMTP server.
@@ -103,6 +106,7 @@ impl ApiConfig {
     pub const DEFAULT_BIND_ADDR: &'static str = "127.0.0.1:8080";
     pub const DEFAULT_DATABASE_MAX_CONNECTIONS: u32 = 10;
     pub const DEFAULT_APP_ORIGIN: &'static str = "http://localhost:3000";
+    pub const DEFAULT_TRUSTED_PROXIES: &'static str = "127.0.0.1,::1";
 
     /// Reads configuration from the process environment.
     pub fn from_env() -> Result<Self, ConfigError> {
@@ -135,12 +139,20 @@ impl ApiConfig {
             lookup("APP_ORIGIN").unwrap_or_else(|| Self::DEFAULT_APP_ORIGIN.to_owned()),
         )?;
         let smtp = SmtpConfig::from_lookup(&lookup)?;
+        let trusted_proxies = lookup("TRUSTED_PROXIES")
+            .unwrap_or_else(|| Self::DEFAULT_TRUSTED_PROXIES.to_owned())
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| parse("TRUSTED_PROXIES", s))
+            .collect::<Result<Vec<IpAddr>, _>>()?;
         Ok(Self {
             bind_addr,
             database_url,
             database_max_connections,
             app_origin,
             smtp,
+            trusted_proxies,
         })
     }
 
@@ -177,6 +189,7 @@ impl fmt::Debug for ApiConfig {
             .field("database_max_connections", &self.database_max_connections)
             .field("app_origin", &self.app_origin)
             .field("smtp", &self.smtp)
+            .field("trusted_proxies", &self.trusted_proxies)
             .finish()
     }
 }
@@ -298,6 +311,27 @@ mod tests {
         assert!(!format!("{cfg:?}").contains("hunter2-smtp"));
 
         let bad = [("DATABASE_URL", URL), ("SMTP_SECURITY", "ssl3")];
+        assert!(ApiConfig::from_lookup(lookup(&bad)).is_err());
+    }
+
+    #[test]
+    fn trusted_proxies_default_to_loopback_and_can_be_cleared() {
+        let cfg = ApiConfig::from_lookup(lookup(&[("DATABASE_URL", URL)])).unwrap();
+        assert_eq!(cfg.trusted_proxies.len(), 2);
+        let cfg = ApiConfig::from_lookup(lookup(&[
+            ("DATABASE_URL", URL),
+            ("TRUSTED_PROXIES", " 10.0.0.5 , fd00::1 "),
+        ]))
+        .unwrap();
+        assert_eq!(cfg.trusted_proxies.len(), 2);
+        let none = [("DATABASE_URL", URL), ("TRUSTED_PROXIES", "")];
+        assert!(
+            ApiConfig::from_lookup(lookup(&none))
+                .unwrap()
+                .trusted_proxies
+                .is_empty()
+        );
+        let bad = [("DATABASE_URL", URL), ("TRUSTED_PROXIES", "10.0.0.0/8")];
         assert!(ApiConfig::from_lookup(lookup(&bad)).is_err());
     }
 

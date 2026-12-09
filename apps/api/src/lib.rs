@@ -1,9 +1,11 @@
 //! ConnectDesk HTTP API: routes, OpenAPI document and middleware.
 
+pub mod client_ip;
 pub mod csrf;
 pub mod error;
 pub mod extract;
 pub mod health;
+pub mod rate_limit;
 pub mod routes;
 pub mod session_cookie;
 
@@ -12,6 +14,7 @@ use axum::{Json, Router, middleware};
 use connectdesk_application::auth::{AuthService, AuthSettings};
 use connectdesk_application::emails::AppLinks;
 use connectdesk_infrastructure::mail::Mailer;
+use rate_limit::{Policy, RateLimiter, RateLimits};
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 use utoipa::OpenApi;
@@ -23,6 +26,8 @@ pub struct WebSettings {
     pub app_origin: String,
     /// Whether the session cookie is marked `Secure`.
     pub cookie_secure: bool,
+    /// Proxies whose `X-Forwarded-For` is believed (see [`client_ip`]).
+    pub trusted_proxies: Vec<std::net::IpAddr>,
 }
 
 impl WebSettings {
@@ -31,6 +36,10 @@ impl WebSettings {
         Self {
             app_origin: "http://localhost:3000".into(),
             cookie_secure: false,
+            trusted_proxies: vec![
+                std::net::Ipv4Addr::LOCALHOST.into(),
+                std::net::Ipv6Addr::LOCALHOST.into(),
+            ],
         }
     }
 }
@@ -41,6 +50,7 @@ pub struct AppState {
     pub db: PgPool,
     pub auth: AuthService,
     pub web: WebSettings,
+    pub limiter: RateLimiter,
 }
 
 impl AppState {
@@ -50,7 +60,14 @@ impl AppState {
             auth: AuthService::new(db.clone(), auth_settings, mailer, links),
             db,
             web,
+            limiter: RateLimiter::new(RateLimits::default()),
         }
+    }
+
+    /// Replaces the default per-IP rate limits.
+    pub fn with_rate_limits(mut self, limits: RateLimits) -> Self {
+        self.limiter = RateLimiter::new(limits);
+        self
     }
 }
 
@@ -92,33 +109,53 @@ pub struct ApiDoc;
 
 /// Builds the application router.
 pub fn router(state: AppState) -> Router {
+    let limited = |policy: Policy| {
+        middleware::from_fn_with_state((state.limiter.clone(), policy), rate_limit::limit)
+    };
     let api_v1 = Router::new()
-        .route("/auth/signup", post(routes::auth::signup))
-        .route("/auth/login", post(routes::auth::login))
+        .route(
+            "/auth/signup",
+            post(routes::auth::signup).layer(limited(Policy::Signup)),
+        )
+        .route(
+            "/auth/login",
+            post(routes::auth::login).layer(limited(Policy::Login)),
+        )
         .route("/auth/logout", post(routes::auth::logout))
         .route("/auth/me", get(routes::auth::me))
-        .route("/auth/verify-email", post(routes::account::verify_email))
+        .route(
+            "/auth/verify-email",
+            post(routes::account::verify_email).layer(limited(Policy::TokenRedeem)),
+        )
         .route(
             "/auth/verify-email/resend",
-            post(routes::account::resend_verification),
+            post(routes::account::resend_verification).layer(limited(Policy::EmailRequest)),
         )
         .route(
             "/auth/password-reset",
-            post(routes::account::request_password_reset),
+            post(routes::account::request_password_reset).layer(limited(Policy::EmailRequest)),
         )
         .route(
             "/auth/password-reset/confirm",
-            post(routes::account::reset_password),
+            post(routes::account::reset_password).layer(limited(Policy::TokenRedeem)),
         )
         .route("/session/workspace", post(routes::workspace::switch))
         .route("/workspace", get(routes::workspace::current))
         .route(
             "/invitations",
-            post(routes::invitations::create).get(routes::invitations::list),
+            post(routes::invitations::create)
+                .layer(limited(Policy::Invite))
+                .get(routes::invitations::list),
         )
         .route("/invitations/{id}", delete(routes::invitations::revoke))
-        .route("/invitations/preview", post(routes::invitations::preview))
-        .route("/invitations/accept", post(routes::invitations::accept))
+        .route(
+            "/invitations/preview",
+            post(routes::invitations::preview).layer(limited(Policy::TokenRedeem)),
+        )
+        .route(
+            "/invitations/accept",
+            post(routes::invitations::accept).layer(limited(Policy::TokenRedeem)),
+        )
         .route("/members", get(routes::invitations::members))
         .route("/openapi.json", get(openapi_json))
         .layer(middleware::from_fn_with_state(
@@ -130,6 +167,10 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health::health))
         .route("/health/ready", get(health::ready))
         .nest("/api/v1", api_v1)
+        .layer(middleware::from_fn_with_state(
+            std::sync::Arc::<[std::net::IpAddr]>::from(state.web.trusted_proxies.clone()),
+            client_ip::record,
+        ))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
