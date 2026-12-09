@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The workspace's audit log, newest first. Owners and administrators. */
+        get: operations["list_audit_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -157,13 +174,13 @@ export interface paths {
          * Open invitations of the active workspace, newest first. Owners and
          *     administrators only.
          */
-        get: operations["list"];
+        get: operations["list_invitations"];
         put?: never;
         /**
          * Invite someone to the active workspace by email. Owners and
          *     administrators only; administrators cannot invite owners.
          */
-        post: operations["create"];
+        post: operations["create_invitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -185,7 +202,7 @@ export interface paths {
          *     `password`: the account is created and a session cookie set. With an
          *     account, log in as it first.
          */
-        post: operations["accept"];
+        post: operations["accept_invitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -202,7 +219,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** What an invitation link is for. No login needed. */
-        post: operations["preview"];
+        post: operations["preview_invitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -220,7 +237,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Revoke an open invitation; its link stops working. */
-        delete: operations["revoke"];
+        delete: operations["revoke_invitation"];
         options?: never;
         head?: never;
         patch?: never;
@@ -234,7 +251,7 @@ export interface paths {
             cookie?: never;
         };
         /** Members of the active workspace, active first. */
-        get: operations["members"];
+        get: operations["list_members"];
         put?: never;
         post?: never;
         delete?: never;
@@ -321,6 +338,33 @@ export interface components {
             /** @description Required when no account exists for the invited email. 12 to 128 characters. */
             password?: string | null;
             token: string;
+        };
+        AuditActorDto: {
+            /** @description `null` if the account no longer exists. */
+            display_name?: string | null;
+            email?: string | null;
+            /** Format: uuid */
+            user_id: string;
+        };
+        AuditEventDto: {
+            /**
+             * @description e.g. `invitation.created`, `member.role_changed`.
+             * @example member.role_changed
+             */
+            action: string;
+            actor?: components["schemas"]["AuditActorDto"] | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Client address of the request, when known. */
+            ip?: string | null;
+            /** @description Details of the change, e.g. `{"from": "agent", "to": "supervisor"}`. */
+            metadata: Record<string, never>;
+            /** Format: date-time */
+            occurred_at: string;
+            /** Format: uuid */
+            resource_id?: string | null;
+            /** @example membership */
+            resource_type: string;
         };
         /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
         Data_InvitationDto: {
@@ -476,6 +520,34 @@ export interface components {
         };
         /** @description Response metadata. Empty for now; pagination cursors go here. */
         Meta: Record<string, never>;
+        PageMeta: {
+            /** @description Pass as `cursor` for the next page; `null` on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description A page of a list: `{ data: [...], meta: { next_cursor } }`. */
+        Page_AuditEventDto: {
+            data: {
+                /**
+                 * @description e.g. `invitation.created`, `member.role_changed`.
+                 * @example member.role_changed
+                 */
+                action: string;
+                actor?: components["schemas"]["AuditActorDto"] | null;
+                /** Format: uuid */
+                id: string;
+                /** @description Client address of the request, when known. */
+                ip?: string | null;
+                /** @description Details of the change, e.g. `{"from": "agent", "to": "supervisor"}`. */
+                metadata: Record<string, never>;
+                /** Format: date-time */
+                occurred_at: string;
+                /** Format: uuid */
+                resource_id?: string | null;
+                /** @example membership */
+                resource_type: string;
+            }[];
+            meta: components["schemas"]["PageMeta"];
+        };
         PasswordResetConfirmRequest: {
             /** @description 12 to 128 characters. */
             new_password: string;
@@ -580,6 +652,49 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_audit_events: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1 to 100. Default 25. */
+                limit?: number;
+                /** @description `meta.next_cursor` from the previous page. Omit for the first page. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AuditEventDto"];
+                };
+            };
+            /** @description Role not allowed (`forbidden`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad `limit` or `cursor` (`validation_failed`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -840,7 +955,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_invitations: {
         parameters: {
             query?: never;
             header?: never;
@@ -869,7 +984,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_invitation: {
         parameters: {
             query?: never;
             header?: never;
@@ -920,7 +1035,7 @@ export interface operations {
             };
         };
     };
-    accept: {
+    accept_invitation: {
         parameters: {
             query?: never;
             header?: never;
@@ -989,7 +1104,7 @@ export interface operations {
             };
         };
     };
-    preview: {
+    preview_invitation: {
         parameters: {
             query?: never;
             header?: never;
@@ -1022,7 +1137,7 @@ export interface operations {
             };
         };
     };
-    revoke: {
+    revoke_invitation: {
         parameters: {
             query?: never;
             header?: never;
@@ -1061,7 +1176,7 @@ export interface operations {
             };
         };
     };
-    members: {
+    list_members: {
         parameters: {
             query?: never;
             header?: never;

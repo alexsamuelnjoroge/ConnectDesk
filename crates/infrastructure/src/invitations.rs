@@ -140,15 +140,22 @@ pub async fn list_open_invitations(
     .await
 }
 
-/// The role of an open invitation in this workspace, if there is one.
-pub async fn open_invitation_role(
+#[derive(Debug, Clone)]
+pub struct OpenInvitation {
+    pub email: String,
+    pub role: String,
+}
+
+/// An open invitation in this workspace, if there is one.
+pub async fn open_invitation(
     conn: &mut PgConnection,
     tenant_id: Uuid,
     invitation_id: Uuid,
-) -> Result<Option<String>, sqlx::Error> {
-    sqlx::query_scalar!(
-        "SELECT role FROM invitations
-         WHERE tenant_id = $1 AND id = $2 AND accepted_at IS NULL AND revoked_at IS NULL",
+) -> Result<Option<OpenInvitation>, sqlx::Error> {
+    sqlx::query_as!(
+        OpenInvitation,
+        r#"SELECT email::text AS "email!", role FROM invitations
+         WHERE tenant_id = $1 AND id = $2 AND accepted_at IS NULL AND revoked_at IS NULL"#,
         tenant_id,
         invitation_id,
     )

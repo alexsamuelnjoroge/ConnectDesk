@@ -124,7 +124,7 @@ impl From<Member> for MemberDto {
         (status = 422, description = "Invalid email (`validation_failed`)", body = Problem),
     )
 )]
-pub async fn create(
+pub async fn create_invitation(
     State(state): State<AppState>,
     Tenant(ctx): Tenant,
     ApiJson(body): ApiJson<InviteRequest>,
@@ -153,7 +153,7 @@ pub async fn create(
         (status = 403, description = "Role not allowed (`forbidden`)", body = Problem),
     )
 )]
-pub async fn list(
+pub async fn list_invitations(
     State(state): State<AppState>,
     Tenant(ctx): Tenant,
 ) -> ApiResult<Json<Data<Vec<InvitationDto>>>> {
@@ -175,7 +175,7 @@ pub async fn list(
         (status = 404, description = "No open invitation with this id in the workspace", body = Problem),
     )
 )]
-pub async fn revoke(
+pub async fn revoke_invitation(
     State(state): State<AppState>,
     Tenant(ctx): Tenant,
     Path(id): Path<Uuid>,
@@ -195,7 +195,7 @@ pub async fn revoke(
         (status = 400, description = "Link invalid, expired, revoked or used (`invalid_token`)", body = Problem),
     )
 )]
-pub async fn preview(
+pub async fn preview_invitation(
     State(state): State<AppState>,
     ApiJson(body): ApiJson<TokenRequest>,
 ) -> ApiResult<Json<Data<InvitationPreviewDto>>> {
@@ -222,7 +222,7 @@ pub async fn preview(
         (status = 422, description = "Name or password invalid (`validation_failed`)", body = Problem),
     )
 )]
-pub async fn accept(
+pub async fn accept_invitation(
     State(state): State<AppState>,
     headers: HeaderMap,
     MaybeAuthenticated(principal): MaybeAuthenticated,
@@ -261,7 +261,7 @@ pub async fn accept(
         (status = 403, description = "No workspace selected (`no_active_workspace`)", body = Problem),
     )
 )]
-pub async fn members(
+pub async fn list_members(
     State(state): State<AppState>,
     Tenant(ctx): Tenant,
 ) -> ApiResult<Json<Data<Vec<MemberDto>>>> {

@@ -1,6 +1,7 @@
 //! `/api/v1` handlers and their request/response types.
 
 pub mod account;
+pub mod audit;
 pub mod auth;
 pub mod invitations;
 pub mod workspace;

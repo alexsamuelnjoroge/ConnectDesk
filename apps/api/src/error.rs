@@ -2,7 +2,7 @@
 //! (`application/problem+json`).
 
 use axum::Json;
-use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use connectdesk_application::AppError;
@@ -39,6 +39,8 @@ pub enum ApiError {
     App(AppError),
     /// Request body was not valid JSON for the endpoint.
     BadBody(String),
+    /// The query string was not valid for the endpoint.
+    BadQuery(String),
     /// State-changing request from a different origin (CSRF protection).
     ForeignOrigin,
 }
@@ -46,6 +48,12 @@ pub enum ApiError {
 impl From<AppError> for ApiError {
     fn from(err: AppError) -> Self {
         ApiError::App(err)
+    }
+}
+
+impl From<QueryRejection> for ApiError {
+    fn from(rejection: QueryRejection) -> Self {
+        ApiError::BadQuery(rejection.body_text())
     }
 }
 
@@ -137,6 +145,14 @@ impl IntoResponse for ApiError {
                     StatusCode::BAD_REQUEST,
                     "invalid_body",
                     "The request body is not valid.",
+                )
+            },
+            ApiError::BadQuery(details) => Problem {
+                detail: Some(details),
+                ..problem(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_query",
+                    "The query parameters are not valid.",
                 )
             },
             ApiError::ForeignOrigin => problem(

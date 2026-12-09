@@ -11,11 +11,13 @@ use chrono::{DateTime, Utc};
 use connectdesk_domain::identity::{Email, Name, Password, Role};
 use connectdesk_domain::permissions::Permission;
 use connectdesk_domain::validation::Validator;
+use connectdesk_infrastructure::audit::Actor;
 use connectdesk_infrastructure::identity as repo;
 use connectdesk_infrastructure::invitations as invites;
 use connectdesk_infrastructure::security::{self, OpaqueToken};
 use uuid::Uuid;
 
+use crate::audit::Audit;
 use crate::auth::{
     AuthService, ClientMeta, IssuedSession, Me, Principal, TenantContext, blocking,
     is_unique_violation, load_me, parse_role,
@@ -135,6 +137,14 @@ impl AuthService {
             },
         )
         .await?;
+        Audit::from(ctx)
+            .record(
+                &mut tx,
+                "invitation.created",
+                ("invitation", row.id),
+                serde_json::json!({ "email": row.email, "role": input.role.as_str() }),
+            )
+            .await?;
         tx.commit().await?;
 
         tracing::info!(
@@ -142,7 +152,7 @@ impl AuthService {
             actor = %ctx.user_id(),
             invitation_id = %row.id,
             role = %input.role,
-            "audit: invitation created"
+            "invitation created"
         );
         self.mailer.dispatch(emails::invitation(
             &row.email,
@@ -174,19 +184,27 @@ impl AuthService {
     ) -> AppResult<()> {
         ctx.require(Permission::MembersInvite)?;
         let mut tx = self.pool.begin().await?;
-        let role = invites::open_invitation_role(&mut tx, ctx.tenant_id(), invitation_id)
+        let open = invites::open_invitation(&mut tx, ctx.tenant_id(), invitation_id)
             .await?
             .ok_or(AppError::NotFound)?;
-        require_can_invite_as(ctx, parse_role(&role)?)?;
+        require_can_invite_as(ctx, parse_role(&open.role)?)?;
         if !invites::revoke_invitation(&mut tx, ctx.tenant_id(), invitation_id).await? {
             return Err(AppError::NotFound);
         }
+        Audit::from(ctx)
+            .record(
+                &mut tx,
+                "invitation.revoked",
+                ("invitation", invitation_id),
+                serde_json::json!({ "email": open.email, "role": open.role }),
+            )
+            .await?;
         tx.commit().await?;
         tracing::info!(
             tenant_id = %ctx.tenant_id(),
             actor = %ctx.user_id(),
             %invitation_id,
-            "audit: invitation revoked"
+            "invitation revoked"
         );
         Ok(())
     }
@@ -293,6 +311,22 @@ impl AuthService {
             }
         };
         invites::mark_invitation_accepted(&mut tx, invite.id).await?;
+        Audit {
+            tenant_id: invite.tenant_id,
+            actor: Actor::User(user_id),
+            ip: client.ip,
+        }
+        .record(
+            &mut tx,
+            "invitation.accepted",
+            ("invitation", invite.id),
+            serde_json::json!({
+                "email": invite.email,
+                "role": role.as_str(),
+                "new_account": session.is_some(),
+            }),
+        )
+        .await?;
         let me = load_me(&mut tx, user_id, Some(invite.tenant_id)).await?;
         tx.commit().await?;
 
@@ -302,7 +336,7 @@ impl AuthService {
             invitation_id = %invite.id,
             %role,
             new_account = session.is_some(),
-            "audit: invitation accepted"
+            "invitation accepted"
         );
         Ok(AcceptedInvitation { session, me })
     }

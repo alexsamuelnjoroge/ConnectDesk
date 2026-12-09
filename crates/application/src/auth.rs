@@ -7,12 +7,14 @@ use std::time::Duration;
 use connectdesk_domain::identity::{Email, Name, Password, Role};
 use connectdesk_domain::permissions::Permission;
 use connectdesk_domain::validation::Validator;
+use connectdesk_infrastructure::audit::Actor;
 use connectdesk_infrastructure::identity::{self as repo, TokenPurpose};
 use connectdesk_infrastructure::mail::Mailer;
 use connectdesk_infrastructure::security::{self, OpaqueToken, SecurityError, Verification};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use crate::audit::Audit;
 use crate::emails::{self, AppLinks};
 use crate::error::{AppError, AppResult};
 
@@ -131,6 +133,7 @@ pub struct TenantContext {
     user_id: Uuid,
     membership_id: Uuid,
     role: Role,
+    client_ip: Option<IpAddr>,
 }
 
 impl TenantContext {
@@ -145,6 +148,10 @@ impl TenantContext {
     }
     pub fn role(&self) -> Role {
         self.role
+    }
+    /// Where the request came from, for the audit log.
+    pub fn client_ip(&self) -> Option<IpAddr> {
+        self.client_ip
     }
 
     /// Fails with `forbidden` unless the member's role grants `permission`
@@ -290,6 +297,18 @@ impl AuthService {
         let session = self
             .create_session(&mut tx, user_id, Some(tenant_id), &client)
             .await?;
+        Audit {
+            tenant_id,
+            actor: Actor::User(user_id),
+            ip: client.ip,
+        }
+        .record(
+            &mut tx,
+            "workspace.created",
+            ("workspace", tenant_id),
+            serde_json::json!({ "name": workspace_name.as_str() }),
+        )
+        .await?;
         let verify_token = self
             .issue_user_token(&mut tx, user_id, TokenPurpose::VerifyEmail)
             .await?;
@@ -418,7 +437,11 @@ impl AuthService {
 
     /// Turns a session into a tenant context, after checking that the user
     /// still has an active membership in the session's workspace.
-    pub async fn tenant_context(&self, principal: &Principal) -> AppResult<TenantContext> {
+    pub async fn tenant_context(
+        &self,
+        principal: &Principal,
+        client_ip: Option<IpAddr>,
+    ) -> AppResult<TenantContext> {
         let tenant_id = principal
             .active_tenant_id
             .ok_or(AppError::NoActiveWorkspace)?;
@@ -431,6 +454,7 @@ impl AuthService {
             user_id: principal.user_id,
             membership_id: membership.id,
             role: parse_role(&membership.role)?,
+            client_ip,
         })
     }
 

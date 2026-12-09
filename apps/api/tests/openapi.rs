@@ -22,3 +22,20 @@ fn committed_openapi_json_is_up_to_date() {
          pnpm --filter @connectdesk/api-client generate"
     );
 }
+
+/// utoipa uses each handler's function name as its `operationId`; two
+/// handlers named alike (`list`) silently merge in the generated client.
+#[test]
+fn operation_ids_are_unique() {
+    let doc = ApiDoc::openapi();
+    let mut seen = std::collections::HashMap::new();
+    for (path, item) in &doc.paths.paths {
+        let operations = [&item.get, &item.put, &item.post, &item.delete, &item.patch];
+        for op in operations.into_iter().flatten() {
+            let id = op.operation_id.clone().unwrap();
+            if let Some(other) = seen.insert(id.clone(), path.clone()) {
+                panic!("operationId {id:?} is used by both {other} and {path}");
+            }
+        }
+    }
+}
