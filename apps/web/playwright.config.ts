@@ -1,9 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { BASE_URL, randomTestIp } from "./e2e/helpers";
+
 /**
  * End-to-end tests drive a real browser against the real web app and Rust
- * API, backed by the local PostgreSQL from Docker Compose (migrations must
- * be applied). Already-running servers are reused.
+ * API, backed by the local PostgreSQL and Mailpit from Docker Compose
+ * (migrations must be applied). Already-running servers are reused.
  */
 export default defineConfig({
   testDir: "./e2e",
@@ -15,8 +17,10 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: BASE_URL,
     trace: "retain-on-failure",
+    // A fresh rate-limit budget per run (see randomTestIp).
+    extraHTTPHeaders: { "X-Forwarded-For": randomTestIp() },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

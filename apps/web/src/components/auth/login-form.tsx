@@ -11,6 +11,7 @@ import { FieldGroup } from "@/components/ui/field";
 import { ApiProblemError, fieldErrors } from "@/lib/api";
 import { useLogin } from "@/lib/session";
 import { useHydrated } from "@/lib/use-hydrated";
+import { safeNext } from "@/lib/url";
 
 import { FormField } from "./form-field";
 
@@ -29,7 +30,11 @@ export function LoginForm() {
         email: String(form.get("email") ?? ""),
         password: String(form.get("password") ?? ""),
       },
-      { onSuccess: () => router.replace("/") },
+      {
+        // `?next=` brings people back, e.g. to an invitation they opened.
+        onSuccess: () =>
+          router.replace(safeNext(new URLSearchParams(window.location.search).get("next"))),
+      },
     );
   }
 
@@ -64,6 +69,12 @@ export function LoginForm() {
               required
               error={errors.password}
             />
+            <Link
+              href="/forgot-password"
+              className="-mt-3 self-end text-sm text-muted-foreground underline-offset-4 hover:underline"
+            >
+              Forgot password?
+            </Link>
             <Button type="submit" disabled={!hydrated || login.isPending}>
               {login.isPending ? "Logging in…" : "Log in"}
             </Button>

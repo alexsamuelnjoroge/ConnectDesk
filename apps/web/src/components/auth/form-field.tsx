@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { type ComponentProps, useId } from "react";
 
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,9 @@ interface FormFieldProps extends ComponentProps<typeof Input> {
 
 /** A labelled input with an optional hint and server-side error message. */
 export function FormField({ name, label, description, error, ...input }: FormFieldProps) {
-  const id = `field-${name}`;
+  // Unique per instance: Next.js keeps recently visited pages mounted (hidden),
+  // so a name-based id would collide across the login, sign-up and reset pages.
+  const id = `${useId()}-${name}`;
   const describedBy = [description && `${id}-description`, error && `${id}-error`]
     .filter(Boolean)
     .join(" ");
