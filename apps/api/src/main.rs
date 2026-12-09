@@ -1,6 +1,28 @@
+use std::net::SocketAddr;
+use std::time::Duration;
+
 use anyhow::Context;
+use connectdesk_api::{AppState, WebSettings};
+use connectdesk_application::auth::{AuthService, AuthSettings};
 use connectdesk_shared::config::ApiConfig;
 use tracing_subscriber::EnvFilter;
+
+/// Deletes dead sessions and old login-failure records at startup and then
+/// hourly. Moves to the job queue in Sprint 4 (ADR-0001 decision 4).
+fn spawn_auth_cleanup(auth: AuthService) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(3600));
+        loop {
+            tick.tick().await;
+            match auth.cleanup().await {
+                Ok((sessions, failures)) => {
+                    tracing::info!(sessions, failures, "auth cleanup: removed stale rows");
+                }
+                Err(e) => tracing::warn!(error = %e, "auth cleanup failed"),
+            }
+        }
+    });
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -21,14 +43,20 @@ async fn main() -> anyhow::Result<()> {
     )
     .await
     .context("failed to connect to PostgreSQL (is it running? see infra/docker)")?;
-    let state = connectdesk_api::AppState { db };
+    let web = WebSettings {
+        cookie_secure: config.cookie_secure(),
+        app_origin: config.app_origin.clone(),
+    };
+    let state = AppState::new(db, AuthSettings::default(), web);
+    spawn_auth_cleanup(state.auth.clone());
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr)
         .await
         .with_context(|| format!("failed to bind {}", config.bind_addr))?;
-    tracing::info!(addr = %config.bind_addr, "ConnectDesk API listening");
+    tracing::info!(addr = %config.bind_addr, app_origin = %config.app_origin, "ConnectDesk API listening");
 
-    axum::serve(listener, connectdesk_api::router(state))
+    let app = connectdesk_api::router(state).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("server error")?;

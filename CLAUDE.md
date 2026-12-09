@@ -56,6 +56,19 @@ infra/docker        docker-compose and Dockerfiles
 docs/               Decisions (docs/decisions/ADR-*.md), runbooks, reference
 ```
 
+## Common commands
+```
+docker compose -f infra/docker/docker-compose.yml up -d   # Postgres + Mailpit
+sqlx migrate run --source database/migrations             # apply migrations to the dev DB
+cargo run -p connectdesk-api                              # API on :8080
+pnpm dev:web                                              # web app on :3000
+cargo test --workspace && pnpm test                       # all tests (Docker must be running)
+```
+After changing **SQL in `query!` macros**: `cargo sqlx prepare --workspace` and commit `.sqlx/`
+(CI compiles offline from it).
+After changing **API endpoints/schemas**: `cargo run -p connectdesk-api --bin export-openapi`,
+then `pnpm --filter @connectdesk/api-client generate`, and commit both (tests/CI check this).
+
 ## Engineering rules (non-negotiable)
 1. PostgreSQL is the source of truth. Every tenant-owned table has `tenant_id`; never trust a
    client-supplied tenant id — derive it from the authenticated session/membership.

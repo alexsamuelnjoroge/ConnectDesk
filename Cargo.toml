@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/api", "crates/infrastructure", "crates/shared"]
+members = ["apps/api", "crates/application", "crates/domain", "crates/infrastructure", "crates/shared"]
 
 [workspace.package]
 edition = "2024"
@@ -15,3 +15,14 @@ unsafe_code = "forbid"
 # Tests are exempt via clippy.toml.
 unwrap_used = "deny"
 expect_used = "deny"
+
+# Password hashing is deliberately expensive; unoptimized it takes seconds.
+# Optimize only these crates in dev/test builds.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3

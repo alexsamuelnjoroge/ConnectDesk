@@ -4,6 +4,108 @@
  */
 
 export interface paths {
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Log in with email and password. */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Log out: ends the session and clears the cookie. Always succeeds. */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in user and their workspaces. */
+        get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an account and a workspace, and log in. */
+        post: operations["signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch the workspace this session acts in. */
+        post: operations["switch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The workspace this session acts in. */
+        get: operations["current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -42,11 +144,64 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
+        Data_MeDto: {
+            /** @description The signed-in user, their workspaces and the one this session acts in. */
+            data: {
+                active_workspace?: components["schemas"]["WorkspaceSummaryDto"] | null;
+                user: components["schemas"]["UserDto"];
+                workspaces: components["schemas"]["WorkspaceSummaryDto"][];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
+        Data_WorkspaceDto: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** @description IANA time zone, e.g. `Africa/Nairobi`. */
+                time_zone: string;
+            };
+            meta: components["schemas"]["Meta"];
+        };
         HealthResponse: {
             /** @description Always `"ok"` when the process is serving requests. */
             status: string;
             /** @description API build version. */
             version: string;
+        };
+        LoginRequest: {
+            email: string;
+            password: string;
+        };
+        /** @description The signed-in user, their workspaces and the one this session acts in. */
+        MeDto: {
+            active_workspace?: components["schemas"]["WorkspaceSummaryDto"] | null;
+            user: components["schemas"]["UserDto"];
+            workspaces: components["schemas"]["WorkspaceSummaryDto"][];
+        };
+        /** @description Response metadata. Empty for now; pagination cursors go here. */
+        Meta: Record<string, never>;
+        /**
+         * @description Problem details body. `code` is a stable, machine-readable identifier;
+         *     `title` and `detail` are for humans and may change.
+         */
+        Problem: {
+            /** @description e.g. `validation_failed`, `invalid_credentials`, `email_taken`. */
+            code: string;
+            detail?: string | null;
+            /** @description Per-field messages, present for `validation_failed`. */
+            errors?: components["schemas"]["ProblemField"][];
+            /** Format: int32 */
+            status: number;
+            title: string;
+            /** @description Always `about:blank`; use `code` to tell problems apart. */
+            type: string;
+        };
+        ProblemField: {
+            field: string;
+            message: string;
         };
         ReadinessChecks: {
             /** @description `"ok"` or `"failed"`. Error details go to the logs, not the response. */
@@ -58,6 +213,46 @@ export interface components {
             /** @description `"ready"` or `"unavailable"`. */
             status: string;
         };
+        /**
+         * @description A member's role within a workspace.
+         * @enum {string}
+         */
+        RoleDto: "owner" | "admin" | "supervisor" | "agent" | "analyst" | "billing_manager";
+        SignupRequest: {
+            /** @example Wanjiru Kamau */
+            display_name: string;
+            /** @example wanjiru@duka.co.ke */
+            email: string;
+            /** @description 12 to 128 characters. */
+            password: string;
+            /** @example Duka Ltd */
+            workspace_name: string;
+        };
+        SwitchWorkspaceRequest: {
+            /** Format: uuid */
+            workspace_id: string;
+        };
+        UserDto: {
+            display_name: string;
+            email: string;
+            email_verified: boolean;
+            /** Format: uuid */
+            id: string;
+        };
+        WorkspaceDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description IANA time zone, e.g. `Africa/Nairobi`. */
+            time_zone: string;
+        };
+        WorkspaceSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The signed-in user's role in this workspace. */
+            role: components["schemas"]["RoleDto"];
+        };
     };
     responses: never;
     parameters: never;
@@ -67,6 +262,208 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Logged in; session cookie set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_MeDto"];
+                };
+            };
+            /** @description Wrong email or password, or too many attempts (`invalid_credentials`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Logged out */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_MeDto"];
+                };
+            };
+            /** @description Not logged in (`unauthenticated`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    signup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupRequest"];
+            };
+        };
+        responses: {
+            /** @description Account and workspace created; session cookie set */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_MeDto"];
+                };
+            };
+            /** @description Email already registered (`email_taken`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid fields (`validation_failed`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    switch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Switched */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_MeDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No active membership in that workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_WorkspaceDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No workspace selected (`no_active_workspace`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
