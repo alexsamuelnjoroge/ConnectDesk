@@ -63,7 +63,10 @@ sqlx migrate run --source database/migrations             # apply migrations to 
 cargo run -p connectdesk-api                              # API on :8080
 pnpm dev:web                                              # web app on :3000
 cargo test --workspace && pnpm test                       # all tests (Docker must be running)
+pnpm --filter @connectdesk/web test:e2e                   # Playwright: real browser + API + DB
 ```
+Don't run `pnpm add`/`install` while `next dev` is running: it can leave the dev server in a
+broken state (page reload loop). Restart the dev server afterwards.
 After changing **SQL in `query!` macros**: `cargo sqlx prepare --workspace` and commit `.sqlx/`
 (CI compiles offline from it).
 After changing **API endpoints/schemas**: `cargo run -p connectdesk-api --bin export-openapi`,

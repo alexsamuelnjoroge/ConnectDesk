@@ -19,8 +19,11 @@ export interface ApiClientOptions {
 export function createApiClient({ baseUrl }: ApiClientOptions) {
   return createClient<paths>({
     baseUrl,
-    // Session cookies (Sprint 2) must be sent with every request.
+    // Session cookies must be sent with every request.
     credentials: "include",
+    // Look fetch up per request rather than capturing it at creation, so
+    // test stubs and later-installed wrappers take effect.
+    fetch: (request) => globalThis.fetch(request),
   });
 }
 
