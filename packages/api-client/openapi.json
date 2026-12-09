@@ -95,6 +95,84 @@
         }
       }
     },
+    "/api/v1/auth/password-reset": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Ask for a password-reset email. Always accepted, whether or not the\naddress has an account.",
+        "operationId": "request_password_reset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "If the address has an account, a reset link is on its way"
+          },
+          "422": {
+            "description": "Not an email address (`validation_failed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/password-reset/confirm": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Set a new password with the token from the reset email. Ends every\nsession of the account, so the user logs in again.",
+        "operationId": "reset_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed; all sessions ended and the cookie cleared"
+          },
+          "400": {
+            "description": "Link invalid, expired or used (`invalid_token`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "New password rejected (`validation_failed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/signup": {
       "post": {
         "tags": [
@@ -135,6 +213,364 @@
           },
           "422": {
             "description": "Invalid fields (`validation_failed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify-email": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Confirm an email address with the token from the verification email.",
+        "operationId": "verify_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Email verified"
+          },
+          "400": {
+            "description": "Link invalid, expired or used (`invalid_token`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify-email/resend": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Send the signed-in user a new verification email.",
+        "operationId": "resend_verification",
+        "responses": {
+          "204": {
+            "description": "Email sent, or the address is already verified"
+          },
+          "401": {
+            "description": "Not logged in (`unauthenticated`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Sent too recently (`rate_limited`); see `Retry-After`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invitations": {
+      "get": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Open invitations of the active workspace, newest first. Owners and\nadministrators only.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "Open invitations, including expired ones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_Vec_InvitationDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (`forbidden`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Invite someone to the active workspace by email. Owners and\nadministrators only; administrators cannot invite owners.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Invitation created and emailed; replaces any open invitation for the email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_InvitationDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed (`forbidden`) or own email unverified (`email_unverified`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already a member (`already_member`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid email (`validation_failed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invitations/accept": {
+      "post": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Accept an invitation; its workspace becomes the active one.",
+        "description": "Without an account for the invited email, send `display_name` and\n`password`: the account is created and a session cookie set. With an\naccount, log in as it first.",
+        "operationId": "accept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Joined; a session cookie is set if the account was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_MeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Link invalid, expired, revoked or used (`invalid_token`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The account exists: log in first (`unauthenticated`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Logged in as a different account (`wrong_account`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already a member (`already_member`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Name or password invalid (`validation_failed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invitations/preview": {
+      "post": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "What an invitation link is for. No login needed.",
+        "operationId": "preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The invitation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_InvitationPreviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Link invalid, expired, revoked or used (`invalid_token`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invitations/{id}": {
+      "delete": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Revoke an open invitation; its link stops working.",
+        "operationId": "revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Invitation id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "403": {
+            "description": "Role not allowed (`forbidden`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No open invitation with this id in the workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/members": {
+      "get": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Members of the active workspace, active first.",
+        "operationId": "members",
+        "responses": {
+          "200": {
+            "description": "Members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_Vec_MemberDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace selected (`no_active_workspace`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -293,6 +729,129 @@
   },
   "components": {
     "schemas": {
+      "AcceptInvitationRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when no account exists for the invited email."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when no account exists for the invited email. 12 to 128 characters."
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "Data_InvitationDto": {
+        "type": "object",
+        "description": "Success envelope (CLAUDE.md rule 10): `{ \"data\": ..., \"meta\": {} }`.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "id",
+              "email",
+              "role",
+              "created_at",
+              "expires_at"
+            ],
+            "properties": {
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "email": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Past this time the link no longer works; invite again."
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "invited_by_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "role": {
+                "$ref": "#/components/schemas/RoleDto"
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "Data_InvitationPreviewDto": {
+        "type": "object",
+        "description": "Success envelope (CLAUDE.md rule 10): `{ \"data\": ..., \"meta\": {} }`.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "workspace_name",
+              "email",
+              "role",
+              "expires_at",
+              "account_exists"
+            ],
+            "properties": {
+              "account_exists": {
+                "type": "boolean",
+                "description": "True: log in as `email`, then accept. False: accept with a\n`display_name` and `password` to create the account."
+              },
+              "email": {
+                "type": "string"
+              },
+              "expires_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "invited_by_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "role": {
+                "$ref": "#/components/schemas/RoleDto"
+              },
+              "workspace_name": {
+                "type": "string"
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
       "Data_MeDto": {
         "type": "object",
         "description": "Success envelope (CLAUDE.md rule 10): `{ \"data\": ..., \"meta\": {} }`.",
@@ -326,6 +885,114 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/WorkspaceSummaryDto"
+                }
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "Data_Vec_InvitationDto": {
+        "type": "object",
+        "description": "Success envelope (CLAUDE.md rule 10): `{ \"data\": ..., \"meta\": {} }`.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "email",
+                "role",
+                "created_at",
+                "expires_at"
+              ],
+              "properties": {
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Past this time the link no longer works; invite again."
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "invited_by_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "role": {
+                  "$ref": "#/components/schemas/RoleDto"
+                }
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "Data_Vec_MemberDto": {
+        "type": "object",
+        "description": "Success envelope (CLAUDE.md rule 10): `{ \"data\": ..., \"meta\": {} }`.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "membership_id",
+                "user_id",
+                "display_name",
+                "email",
+                "role",
+                "active",
+                "joined_at"
+              ],
+              "properties": {
+                "active": {
+                  "type": "boolean",
+                  "description": "False for deactivated members."
+                },
+                "display_name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "joined_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "membership_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "role": {
+                  "$ref": "#/components/schemas/RoleDto"
+                },
+                "user_id": {
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
             }
@@ -386,6 +1053,94 @@
           }
         }
       },
+      "InvitationDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "role",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Past this time the link no longer works; invite again."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invited_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleDto"
+          }
+        }
+      },
+      "InvitationPreviewDto": {
+        "type": "object",
+        "required": [
+          "workspace_name",
+          "email",
+          "role",
+          "expires_at",
+          "account_exists"
+        ],
+        "properties": {
+          "account_exists": {
+            "type": "boolean",
+            "description": "True: log in as `email`, then accept. False: accept with a\n`display_name` and `password` to create the account."
+          },
+          "email": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invited_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleDto"
+          },
+          "workspace_name": {
+            "type": "string"
+          }
+        }
+      },
+      "InviteRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "role"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "otieno@duka.co.ke"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleDto"
+          }
+        }
+      },
       "LoginRequest": {
         "type": "object",
         "required": [
@@ -430,9 +1185,76 @@
           }
         }
       },
+      "MemberDto": {
+        "type": "object",
+        "required": [
+          "membership_id",
+          "user_id",
+          "display_name",
+          "email",
+          "role",
+          "active",
+          "joined_at"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "False for deactivated members."
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "joined_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "membership_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleDto"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Meta": {
         "type": "object",
         "description": "Response metadata. Empty for now; pagination cursors go here."
+      },
+      "PasswordResetConfirmRequest": {
+        "type": "object",
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "properties": {
+          "new_password": {
+            "type": "string",
+            "description": "12 to 128 characters."
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "PasswordResetRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "wanjiru@duka.co.ke"
+          }
+        }
       },
       "Problem": {
         "type": "object",
@@ -570,6 +1392,18 @@
           }
         }
       },
+      "TokenRequest": {
+        "type": "object",
+        "description": "A token from an emailed link (the `#token=` part).",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "UserDto": {
         "type": "object",
         "required": [
@@ -649,7 +1483,7 @@
     },
     {
       "name": "workspace",
-      "description": "The active workspace"
+      "description": "The active workspace, its members and invitations"
     }
   ]
 }

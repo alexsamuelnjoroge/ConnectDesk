@@ -306,8 +306,12 @@ async fn cleanup_removes_dead_sessions_only(pool: PgPool) {
     .await
     .unwrap();
 
-    let auth =
-        connectdesk_application::auth::AuthService::new(pool.clone(), AuthSettings::default());
+    let auth = connectdesk_application::auth::AuthService::new(
+        pool.clone(),
+        AuthSettings::default(),
+        connectdesk_infrastructure::mail::Mailer::Capture(Default::default()),
+        connectdesk_application::emails::AppLinks::new(ORIGIN),
+    );
     let (sessions, _) = auth.cleanup().await.unwrap();
     assert_eq!(sessions, 1);
     let resp = get("/api/v1/auth/me").cookie(&live).send(&app).await;

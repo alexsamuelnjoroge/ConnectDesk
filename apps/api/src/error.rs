@@ -68,6 +68,10 @@ fn problem(status: StatusCode, code: &'static str, title: &'static str) -> Probl
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        let retry_after = match &self {
+            ApiError::App(AppError::RateLimited { retry_after }) => Some(*retry_after),
+            _ => None,
+        };
         let body = match self {
             ApiError::App(AppError::Validation(errors)) => Problem {
                 errors: errors
@@ -98,6 +102,10 @@ impl IntoResponse for ApiError {
                 "no_active_workspace",
                 "Choose a workspace first.",
             ),
+            ApiError::App(AppError::Forbidden { code, message }) => Problem {
+                detail: Some(message),
+                ..problem(StatusCode::FORBIDDEN, code, "Not allowed.")
+            },
             ApiError::App(AppError::NotFound) => {
                 problem(StatusCode::NOT_FOUND, "not_found", "Not found.")
             }
@@ -105,6 +113,16 @@ impl IntoResponse for ApiError {
                 detail: Some(message),
                 ..problem(StatusCode::CONFLICT, code, "Conflict.")
             },
+            ApiError::App(AppError::InvalidToken) => problem(
+                StatusCode::BAD_REQUEST,
+                "invalid_token",
+                "This link is invalid or has expired.",
+            ),
+            ApiError::App(AppError::RateLimited { .. }) => problem(
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate_limited",
+                "Too many requests. Try again shortly.",
+            ),
             ApiError::App(AppError::Internal(details)) => {
                 tracing::error!(error = %details, "internal error");
                 problem(
@@ -134,6 +152,13 @@ impl IntoResponse for ApiError {
             header::CONTENT_TYPE,
             HeaderValue::from_static("application/problem+json"),
         );
+        if let Some(wait) = retry_after {
+            // Whole seconds, rounded up, at least 1.
+            let secs = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(secs.max(1)));
+        }
         response
     }
 }

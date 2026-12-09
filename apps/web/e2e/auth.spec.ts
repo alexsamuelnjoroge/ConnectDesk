@@ -1,16 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const PASSWORD = "a long enough password";
-
-function uniqueEmail() {
-  return `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@duka.co.ke`;
-}
+import { PASSWORD, input, logIn, uniqueEmail } from "./helpers";
 
 async function login(page: Page, email: string, password: string) {
   await page.goto("/login");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await logIn(page, email, password);
 }
 
 test("sign up, stay signed in, log out and log back in", async ({ page }) => {
@@ -23,10 +17,10 @@ test("sign up, stay signed in, log out and log back in", async ({ page }) => {
   // Sign up creates the workspace and lands on the signed-in page.
   await page.getByRole("link", { name: "Create a workspace" }).click();
   await expect(page).toHaveURL(/\/signup$/);
-  await page.getByLabel("Your name").fill("E2E Owner");
-  await page.getByLabel("Work email").fill(email);
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByLabel("Business name").fill("E2E Duka");
+  await input(page, "Your name").fill("E2E Owner");
+  await input(page, "Work email").fill(email);
+  await input(page, "Password").fill(PASSWORD);
+  await input(page, "Business name").fill("E2E Duka");
   await page.getByRole("button", { name: "Create workspace" }).click();
 
   await expect(page.getByRole("heading", { name: "Welcome, E2E Owner" })).toBeVisible();
@@ -56,13 +50,13 @@ test("wrong password shows a generic error", async ({ page }) => {
 
 test("sign-up validation errors appear next to their fields", async ({ page }) => {
   await page.goto("/signup");
-  await page.getByLabel("Your name").fill("Someone");
-  await page.getByLabel("Work email").fill("not-an-email");
-  await page.getByLabel("Password").fill("short");
-  await page.getByLabel("Business name").fill("Duka");
+  await input(page, "Your name").fill("Someone");
+  await input(page, "Work email").fill("not-an-email");
+  await input(page, "Password").fill("short");
+  await input(page, "Business name").fill("Duka");
   await page.getByRole("button", { name: "Create workspace" }).click();
 
   await expect(page.getByText("must be a valid email address")).toBeVisible();
   await expect(page.getByText("must be at least 12 characters")).toBeVisible();
-  await expect(page.getByLabel("Work email")).toHaveAttribute("aria-invalid", "true");
+  await expect(input(page, "Work email")).toHaveAttribute("aria-invalid", "true");
 });

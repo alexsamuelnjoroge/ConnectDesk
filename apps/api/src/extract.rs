@@ -1,8 +1,6 @@
 //! Request extractors: JSON bodies, client metadata, session and tenant.
 
-use std::net::SocketAddr;
-
-use axum::extract::{ConnectInfo, FromRequest, FromRequestParts};
+use axum::extract::{FromRequest, FromRequestParts};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, header};
 use axum_extra::extract::CookieJar;
@@ -10,6 +8,7 @@ use connectdesk_application::AppError;
 use connectdesk_application::auth::{ClientMeta, Principal, TenantContext};
 
 use crate::AppState;
+use crate::client_ip::ClientAddr;
 use crate::error::ApiError;
 use crate::session_cookie::SESSION_COOKIE;
 
@@ -25,12 +24,10 @@ impl<S: Send + Sync> FromRequestParts<S> for Client {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        // TODO(deploy): behind a reverse proxy, take the client IP from the
-        // proxy's forwarding header instead of the TCP peer.
         let ip = parts
             .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|ConnectInfo(addr)| addr.ip());
+            .get::<ClientAddr>()
+            .map(|ClientAddr(ip)| *ip);
         let user_agent = parts
             .headers
             .get(header::USER_AGENT)
@@ -56,6 +53,25 @@ impl FromRequestParts<AppState> for Authenticated {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
         let token = session_token(&parts.headers).ok_or(AppError::Unauthenticated)?;
         Ok(Authenticated(state.auth.authenticate(&token).await?))
+    }
+}
+
+/// The session, if the request carries a valid one. A missing or dead
+/// session is `None`; only unexpected failures reject.
+pub struct MaybeAuthenticated(pub Option<Principal>);
+
+impl FromRequestParts<AppState> for MaybeAuthenticated {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let Some(token) = session_token(&parts.headers) else {
+            return Ok(MaybeAuthenticated(None));
+        };
+        match state.auth.authenticate(&token).await {
+            Ok(principal) => Ok(MaybeAuthenticated(Some(principal))),
+            Err(AppError::Unauthenticated) => Ok(MaybeAuthenticated(None)),
+            Err(e) => Err(e.into()),
+        }
     }
 }
 

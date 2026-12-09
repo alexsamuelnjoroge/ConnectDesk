@@ -6,29 +6,9 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import {
-  ApiProblemError,
-  api,
-  asProblem,
-  networkProblem,
-  type Me,
-} from "./api";
+import { ApiProblemError, api, call, type Me } from "./api";
 
 export const meQueryKey = ["auth", "me"] as const;
-
-/** Unwraps an openapi-fetch result, turning failures into ApiProblemError. */
-async function call<T>(
-  request: Promise<{ data?: { data: T }; error?: unknown; response: Response }>,
-): Promise<T> {
-  let result: Awaited<typeof request>;
-  try {
-    result = await request;
-  } catch {
-    throw new ApiProblemError(networkProblem());
-  }
-  if (result.data) return result.data.data;
-  throw new ApiProblemError(asProblem(result.error, result.response.status));
-}
 
 /**
  * The signed-in user, or `null` when there is no valid session.
