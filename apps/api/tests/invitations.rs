@@ -392,3 +392,28 @@ async fn invitation_endpoints_require_a_session(pool: PgPool) {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[sqlx::test(migrator = "connectdesk_infrastructure::db::MIGRATOR")]
+async fn me_reports_what_the_role_allows(pool: PgPool) {
+    let t = Ctx::new(pool);
+    let owner = t.verified_owner("owner@duka.co.ke", "Duka").await;
+    let agent = t.member(&owner, "agent@duka.co.ke", "agent").await;
+
+    let codes = |me: &Value, key: &str| -> Vec<String> {
+        me["data"]["active_workspace"][key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect()
+    };
+    let me = get("/api/v1/auth/me").cookie(&owner).send(&t.app).await;
+    assert!(codes(&me.body, "permissions").contains(&"members.invite".into()));
+    assert_eq!(codes(&me.body, "grantable_roles").len(), 6);
+
+    let me = get("/api/v1/auth/me").cookie(&agent).send(&t.app).await;
+    let permissions = codes(&me.body, "permissions");
+    assert!(permissions.contains(&"messages.send".into()));
+    assert!(!permissions.contains(&"members.invite".into()));
+    assert!(codes(&me.body, "grantable_roles").is_empty());
+}

@@ -1256,6 +1256,31 @@
           }
         }
       },
+      "PermissionDto": {
+        "type": "string",
+        "description": "A permission code (ADR-0002).",
+        "enum": [
+          "workspace.read",
+          "workspace.manage",
+          "members.read",
+          "members.invite",
+          "members.manage",
+          "audit.read",
+          "channels.read",
+          "channels.manage",
+          "contacts.read",
+          "contacts.write",
+          "conversations.read",
+          "conversations.read_all",
+          "conversations.assign",
+          "conversations.resolve",
+          "messages.send",
+          "notes.create",
+          "analytics.read",
+          "billing.read",
+          "billing.manage"
+        ]
+      },
       "Problem": {
         "type": "object",
         "description": "Problem details body. `code` is a stable, machine-readable identifier;\n`title` and `detail` are for humans and may change.",
@@ -1454,15 +1479,31 @@
         "required": [
           "id",
           "name",
-          "role"
+          "role",
+          "permissions",
+          "grantable_roles"
         ],
         "properties": {
+          "grantable_roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleDto"
+            },
+            "description": "Roles the user may give to others, or change, in this workspace."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
           },
           "name": {
             "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionDto"
+            },
+            "description": "What the role allows here. For showing or hiding controls only:\nthe API checks every request."
           },
           "role": {
             "$ref": "#/components/schemas/RoleDto",

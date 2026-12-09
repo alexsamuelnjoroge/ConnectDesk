@@ -486,6 +486,11 @@ export interface components {
             email: string;
         };
         /**
+         * @description A permission code (ADR-0002).
+         * @enum {string}
+         */
+        PermissionDto: "workspace.read" | "workspace.manage" | "members.read" | "members.invite" | "members.manage" | "audit.read" | "channels.read" | "channels.manage" | "contacts.read" | "contacts.write" | "conversations.read" | "conversations.read_all" | "conversations.assign" | "conversations.resolve" | "messages.send" | "notes.create" | "analytics.read" | "billing.read" | "billing.manage";
+        /**
          * @description Problem details body. `code` is a stable, machine-readable identifier;
          *     `title` and `detail` are for humans and may change.
          */
@@ -553,9 +558,16 @@ export interface components {
             time_zone: string;
         };
         WorkspaceSummaryDto: {
+            /** @description Roles the user may give to others, or change, in this workspace. */
+            grantable_roles: components["schemas"]["RoleDto"][];
             /** Format: uuid */
             id: string;
             name: string;
+            /**
+             * @description What the role allows here. For showing or hiding controls only:
+             *     the API checks every request.
+             */
+            permissions: components["schemas"]["PermissionDto"][];
             /** @description The signed-in user's role in this workspace. */
             role: components["schemas"]["RoleDto"];
         };

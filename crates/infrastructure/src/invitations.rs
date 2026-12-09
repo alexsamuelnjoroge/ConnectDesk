@@ -104,8 +104,9 @@ pub async fn insert_invitation(
                VALUES ($1, $2, $3::text::citext, $4, $5, $6, now() + make_interval(secs => $7))
                RETURNING id, email, role, invited_by, created_at, expires_at
            )
-           SELECT i.id, i.email::text AS "email!", i.role,
-                  u.display_name AS "invited_by_name?", i.created_at, i.expires_at
+           SELECT i.id AS "id!", i.email::text AS "email!", i.role AS "role!",
+                  u.display_name AS "invited_by_name?", i.created_at AS "created_at!",
+                  i.expires_at AS "expires_at!"
            FROM inserted i LEFT JOIN users u ON u.id = i.invited_by"#,
         new.id,
         new.tenant_id,
@@ -127,8 +128,9 @@ pub async fn list_open_invitations(
 ) -> Result<Vec<InvitationRow>, sqlx::Error> {
     sqlx::query_as!(
         InvitationRow,
-        r#"SELECT i.id, i.email::text AS "email!", i.role,
-                  u.display_name AS "invited_by_name?", i.created_at, i.expires_at
+        r#"SELECT i.id AS "id!", i.email::text AS "email!", i.role AS "role!",
+                  u.display_name AS "invited_by_name?", i.created_at AS "created_at!",
+                  i.expires_at AS "expires_at!"
            FROM invitations i LEFT JOIN users u ON u.id = i.invited_by
            WHERE i.tenant_id = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL
            ORDER BY i.created_at DESC, i.id DESC"#,
@@ -188,8 +190,9 @@ pub async fn find_invitation_by_token(
     }
     sqlx::query_as!(
         InvitationByToken,
-        r#"SELECT i.id, i.tenant_id, w.name AS workspace_name, i.email::text AS "email!",
-                  i.role, u.display_name AS "invited_by_name?", i.expires_at,
+        r#"SELECT i.id AS "id!", i.tenant_id AS "tenant_id!", w.name AS "workspace_name!",
+                  i.email::text AS "email!", i.role AS "role!",
+                  u.display_name AS "invited_by_name?", i.expires_at AS "expires_at!",
                   (i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now())
                       AS "open!"
            FROM invitations i
@@ -256,8 +259,9 @@ pub async fn list_members(
 ) -> Result<Vec<MemberRow>, sqlx::Error> {
     sqlx::query_as!(
         MemberRow,
-        r#"SELECT m.id AS membership_id, u.id AS user_id, u.display_name,
-                  u.email::text AS "email!", m.role, m.status, m.created_at AS joined_at
+        r#"SELECT m.id AS "membership_id!", u.id AS "user_id!", u.display_name AS "display_name!",
+                  u.email::text AS "email!", m.role AS "role!", m.status AS "status!",
+                  m.created_at AS "joined_at!"
            FROM memberships m JOIN users u ON u.id = m.user_id
            WHERE m.tenant_id = $1
            ORDER BY m.status = 'active' DESC, lower(u.display_name), u.id"#,

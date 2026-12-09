@@ -5,6 +5,7 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 use connectdesk_domain::identity::{Email, Name, Password, Role};
+use connectdesk_domain::permissions::Permission;
 use connectdesk_domain::validation::Validator;
 use connectdesk_infrastructure::identity::{self as repo, TokenPurpose};
 use connectdesk_infrastructure::mail::Mailer;
@@ -144,6 +145,37 @@ impl TenantContext {
     }
     pub fn role(&self) -> Role {
         self.role
+    }
+
+    /// Fails with `forbidden` unless the member's role grants `permission`
+    /// (ADR-0002). Call first in every use case that touches tenant data.
+    pub fn require(&self, permission: Permission) -> AppResult<()> {
+        if self.role.grants(permission) {
+            return Ok(());
+        }
+        tracing::info!(
+            tenant_id = %self.tenant_id,
+            user_id = %self.user_id,
+            role = %self.role,
+            %permission,
+            "permission denied"
+        );
+        Err(AppError::Forbidden {
+            code: "forbidden",
+            message: "Your role doesn't allow this.".into(),
+        })
+    }
+
+    /// Fails with `forbidden` unless the member may give (or take away)
+    /// `role`: the role hierarchy of ADR-0002 §3.
+    pub fn require_can_grant(&self, role: Role) -> AppResult<()> {
+        if self.role.can_grant(role) {
+            return Ok(());
+        }
+        Err(AppError::Forbidden {
+            code: "forbidden",
+            message: format!("Your role can't give or change the {} role.", role.label()),
+        })
     }
 }
 
@@ -423,6 +455,7 @@ impl AuthService {
     }
 
     pub async fn current_workspace(&self, ctx: &TenantContext) -> AppResult<WorkspaceDetails> {
+        ctx.require(Permission::WorkspaceRead)?;
         let mut conn = self.pool.acquire().await?;
         let w = repo::workspace(&mut conn, ctx.tenant_id())
             .await?

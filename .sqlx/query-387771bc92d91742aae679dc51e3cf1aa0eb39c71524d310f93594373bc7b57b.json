@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id, i.email::text AS \"email!\", i.role,\n                  u.display_name AS \"invited_by_name?\", i.created_at, i.expires_at\n           FROM invitations i LEFT JOIN users u ON u.id = i.invited_by\n           WHERE i.tenant_id = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL\n           ORDER BY i.created_at DESC, i.id DESC",
+  "query": "WITH inserted AS (\n               INSERT INTO invitations (id, tenant_id, email, role, token_hash, invited_by, expires_at)\n               VALUES ($1, $2, $3::text::citext, $4, $5, $6, now() + make_interval(secs => $7))\n               RETURNING id, email, role, invited_by, created_at, expires_at\n           )\n           SELECT i.id AS \"id!\", i.email::text AS \"email!\", i.role AS \"role!\",\n                  u.display_name AS \"invited_by_name?\", i.created_at AS \"created_at!\",\n                  i.expires_at AS \"expires_at!\"\n           FROM inserted i LEFT JOIN users u ON u.id = i.invited_by",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -22,7 +22,7 @@
       },
       {
         "ordinal": 2,
-        "name": "role",
+        "name": "role!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -44,7 +44,7 @@
       },
       {
         "ordinal": 4,
-        "name": "created_at",
+        "name": "created_at!",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
@@ -55,7 +55,7 @@
       },
       {
         "ordinal": 5,
-        "name": "expires_at",
+        "name": "expires_at!",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
@@ -67,17 +67,23 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bytea",
+        "Uuid",
+        "Float8"
       ]
     },
     "nullable": [
-      false,
+      true,
       null,
+      true,
       false,
-      false,
-      false,
-      false
+      true,
+      true
     ]
   },
-  "hash": "175d3d4d9e908d7e5f1d627ed43de01ed8d30b708c2e5365f3f22e5d4e4a5af0"
+  "hash": "387771bc92d91742aae679dc51e3cf1aa0eb39c71524d310f93594373bc7b57b"
 }

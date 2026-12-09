@@ -7,6 +7,7 @@ pub mod workspace;
 
 use connectdesk_application::auth::{Me, WorkspaceSummary};
 use connectdesk_domain::identity::Role;
+use connectdesk_domain::permissions::Permission;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -77,12 +78,39 @@ pub struct UserDto {
     pub email_verified: bool,
 }
 
+/// A permission code (ADR-0002), e.g. `members.invite`.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(transparent)]
+pub struct PermissionDto(pub Permission);
+
+impl utoipa::PartialSchema for PermissionDto {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        // Generated from the domain catalogue, so the two can't drift.
+        utoipa::openapi::ObjectBuilder::new()
+            .schema_type(utoipa::openapi::schema::Type::String)
+            .enum_values(Some(Permission::ALL.map(Permission::code)))
+            .description(Some("A permission code (ADR-0002)."))
+            .into()
+    }
+}
+
+impl ToSchema for PermissionDto {
+    fn name() -> std::borrow::Cow<'static, str> {
+        std::borrow::Cow::Borrowed("PermissionDto")
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct WorkspaceSummaryDto {
     pub id: Uuid,
     pub name: String,
     /// The signed-in user's role in this workspace.
     pub role: RoleDto,
+    /// What the role allows here. For showing or hiding controls only:
+    /// the API checks every request.
+    pub permissions: Vec<PermissionDto>,
+    /// Roles the user may give to others, or change, in this workspace.
+    pub grantable_roles: Vec<RoleDto>,
 }
 
 impl From<WorkspaceSummary> for WorkspaceSummaryDto {
@@ -91,6 +119,18 @@ impl From<WorkspaceSummary> for WorkspaceSummaryDto {
             id: w.id,
             name: w.name,
             role: w.role.into(),
+            permissions: w
+                .role
+                .permissions()
+                .into_iter()
+                .map(PermissionDto)
+                .collect(),
+            grantable_roles: w
+                .role
+                .grantable_roles()
+                .into_iter()
+                .map(Into::into)
+                .collect(),
         }
     }
 }
