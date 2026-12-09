@@ -22,6 +22,10 @@ pub enum AppError {
     #[error("no active workspace")]
     NoActiveWorkspace,
 
+    /// Authenticated, but not allowed to do this; `code` is machine-readable.
+    #[error("forbidden: {code}")]
+    Forbidden { code: &'static str, message: String },
+
     /// The resource does not exist *or* belongs to another tenant.
     /// The two cases are indistinguishable on purpose.
     #[error("not found")]
@@ -30,6 +34,15 @@ pub enum AppError {
     /// The request conflicts with existing state; `code` is machine-readable.
     #[error("conflict: {code}")]
     Conflict { code: &'static str, message: String },
+
+    /// An emailed link's token is unknown, expired or already used. The
+    /// cases are indistinguishable on purpose.
+    #[error("invalid or expired token")]
+    InvalidToken,
+
+    /// Too many requests; try again after `retry_after`.
+    #[error("rate limited")]
+    RateLimited { retry_after: std::time::Duration },
 
     /// Unexpected failure. Details are logged, never shown to clients.
     #[error("internal error: {0}")]

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE invitations SET revoked_at = now()\n         WHERE tenant_id = $1 AND email = $2::text::citext\n           AND accepted_at IS NULL AND revoked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4cf69b0436e0f4924541bb3ab29487e3f0cc870d2e5f72b35d8dea44c45eda6e"
+}

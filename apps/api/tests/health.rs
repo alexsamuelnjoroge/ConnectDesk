@@ -37,6 +37,7 @@ fn app(db: PgPool) -> Router {
         db,
         AuthSettings::default(),
         WebSettings::local(),
+        connectdesk_infrastructure::mail::Mailer::Capture(Default::default()),
     ))
 }
 

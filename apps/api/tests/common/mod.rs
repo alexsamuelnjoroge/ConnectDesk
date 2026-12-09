@@ -6,6 +6,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use connectdesk_api::{AppState, WebSettings, router};
 use connectdesk_application::auth::AuthSettings;
+use connectdesk_infrastructure::mail::{CaptureMailer, Mailer, OutgoingEmail};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -20,7 +21,29 @@ pub fn app(pool: PgPool) -> Router {
 }
 
 pub fn app_with(pool: PgPool, settings: AuthSettings) -> Router {
-    router(AppState::new(pool, settings, WebSettings::local()))
+    app_with_mail(pool, settings).0
+}
+
+/// The app plus the emails it sends.
+pub fn app_with_mail(pool: PgPool, settings: AuthSettings) -> (Router, CaptureMailer) {
+    let capture = CaptureMailer::default();
+    let state = AppState::new(
+        pool,
+        settings,
+        WebSettings::local(),
+        Mailer::Capture(capture.clone()),
+    );
+    (router(state), capture)
+}
+
+/// The token from the `#token=` link in an email.
+pub fn token_in(email: &OutgoingEmail) -> String {
+    let start = email.text.find("#token=").unwrap() + "#token=".len();
+    email.text[start..]
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .to_owned()
 }
 
 pub struct Resp {
@@ -50,6 +73,8 @@ pub struct Call<'a> {
     cookie: Option<&'a str>,
     origin: Option<&'a str>,
     body: Option<String>,
+    peer: Option<std::net::SocketAddr>,
+    forwarded_for: Option<&'a str>,
 }
 
 pub fn get(uri: &str) -> Call<'_> {
@@ -59,6 +84,21 @@ pub fn get(uri: &str) -> Call<'_> {
         cookie: None,
         origin: None,
         body: None,
+        peer: None,
+        forwarded_for: None,
+    }
+}
+
+/// A same-origin DELETE.
+pub fn delete(uri: &str) -> Call<'_> {
+    Call {
+        method: Method::DELETE,
+        uri,
+        cookie: None,
+        origin: Some(ORIGIN),
+        body: None,
+        peer: None,
+        forwarded_for: None,
     }
 }
 
@@ -70,6 +110,8 @@ pub fn post<'a>(uri: &'a str, body: Value) -> Call<'a> {
         cookie: None,
         origin: Some(ORIGIN),
         body: Some(body.to_string()),
+        peer: None,
+        forwarded_for: None,
     }
 }
 
@@ -81,6 +123,18 @@ impl<'a> Call<'a> {
 
     pub fn origin(mut self, origin: Option<&'a str>) -> Self {
         self.origin = origin;
+        self
+    }
+
+    /// Sets the client address, as `axum::serve` does (rate limits key on it).
+    pub fn client_ip(mut self, ip: &str) -> Self {
+        self.peer = Some(std::net::SocketAddr::new(ip.parse().unwrap(), 40000));
+        self
+    }
+
+    /// Sets `X-Forwarded-For`, as a proxy in front of the API would.
+    pub fn forwarded_for(mut self, value: &'a str) -> Self {
+        self.forwarded_for = Some(value);
         self
     }
 
@@ -96,6 +150,12 @@ impl<'a> Call<'a> {
         }
         if let Some(origin) = self.origin {
             req = req.header(header::ORIGIN, origin);
+        }
+        if let Some(value) = self.forwarded_for {
+            req = req.header("x-forwarded-for", value);
+        }
+        if let Some(peer) = self.peer {
+            req = req.extension(axum::extract::ConnectInfo(peer));
         }
         let req = match self.body {
             Some(body) => req

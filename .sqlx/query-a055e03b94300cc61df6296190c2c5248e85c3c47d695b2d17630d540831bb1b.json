@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id\n               WHERE m.tenant_id = $1 AND u.email = $2::text::citext AND m.status = 'active'\n           ) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a055e03b94300cc61df6296190c2c5248e85c3c47d695b2d17630d540831bb1b"
+}

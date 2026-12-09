@@ -151,6 +151,33 @@ impl Role {
             Role::BillingManager => "billing_manager",
         }
     }
+
+    /// Human-readable name, for emails and the UI.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Role::Owner => "Owner",
+            Role::Admin => "Administrator",
+            Role::Supervisor => "Supervisor",
+            Role::Agent => "Agent",
+            Role::Analyst => "Analyst",
+            Role::BillingManager => "Billing Manager",
+        }
+    }
+
+    /// Whether this role may invite people and manage invitations.
+    pub const fn can_invite(self) -> bool {
+        matches!(self, Role::Owner | Role::Admin)
+    }
+
+    /// Whether this role may give `target` to someone: owners may give
+    /// any role, administrators any role except owner.
+    pub const fn can_grant(self, target: Role) -> bool {
+        match self {
+            Role::Owner => true,
+            Role::Admin => !matches!(target, Role::Owner),
+            _ => false,
+        }
+    }
 }
 
 impl fmt::Display for Role {
@@ -177,6 +204,24 @@ impl FromStr for Role {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_owners_and_admins_grant_roles_and_only_owners_grant_owner() {
+        for target in Role::ALL {
+            assert!(Role::Owner.can_grant(target));
+            assert_eq!(Role::Admin.can_grant(target), target != Role::Owner);
+            for other in [
+                Role::Supervisor,
+                Role::Agent,
+                Role::Analyst,
+                Role::BillingManager,
+            ] {
+                assert!(!other.can_grant(target));
+                assert!(!other.can_invite());
+            }
+        }
+        assert!(Role::Owner.can_invite() && Role::Admin.can_invite());
+    }
 
     #[test]
     fn email_accepts_and_trims_plausible_addresses() {

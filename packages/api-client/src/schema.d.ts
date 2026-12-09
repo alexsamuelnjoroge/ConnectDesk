@@ -55,6 +55,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a password-reset email. Always accepted, whether or not the
+         *     address has an account.
+         */
+        post: operations["request_password_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a new password with the token from the reset email. Ends every
+         *     session of the account, so the user logs in again.
+         */
+        post: operations["reset_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/signup": {
         parameters: {
             query?: never;
@@ -66,6 +106,137 @@ export interface paths {
         put?: never;
         /** Create an account and a workspace, and log in. */
         post: operations["signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm an email address with the token from the verification email. */
+        post: operations["verify_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/verify-email/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send the signed-in user a new verification email. */
+        post: operations["resend_verification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open invitations of the active workspace, newest first. Owners and
+         *     administrators only.
+         */
+        get: operations["list"];
+        put?: never;
+        /**
+         * Invite someone to the active workspace by email. Owners and
+         *     administrators only; administrators cannot invite owners.
+         */
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an invitation; its workspace becomes the active one.
+         * @description Without an account for the invited email, send `display_name` and
+         *     `password`: the account is created and a session cookie set. With an
+         *     account, log in as it first.
+         */
+        post: operations["accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What an invitation link is for. No login needed. */
+        post: operations["preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke an open invitation; its link stops working. */
+        delete: operations["revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Members of the active workspace, active first. */
+        get: operations["members"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -144,6 +315,48 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptInvitationRequest: {
+            /** @description Required when no account exists for the invited email. */
+            display_name?: string | null;
+            /** @description Required when no account exists for the invited email. 12 to 128 characters. */
+            password?: string | null;
+            token: string;
+        };
+        /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
+        Data_InvitationDto: {
+            data: {
+                /** Format: date-time */
+                created_at: string;
+                email: string;
+                /**
+                 * Format: date-time
+                 * @description Past this time the link no longer works; invite again.
+                 */
+                expires_at: string;
+                /** Format: uuid */
+                id: string;
+                invited_by_name?: string | null;
+                role: components["schemas"]["RoleDto"];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
+        Data_InvitationPreviewDto: {
+            data: {
+                /**
+                 * @description True: log in as `email`, then accept. False: accept with a
+                 *     `display_name` and `password` to create the account.
+                 */
+                account_exists: boolean;
+                email: string;
+                /** Format: date-time */
+                expires_at: string;
+                invited_by_name?: string | null;
+                role: components["schemas"]["RoleDto"];
+                workspace_name: string;
+            };
+            meta: components["schemas"]["Meta"];
+        };
         /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
         Data_MeDto: {
             /** @description The signed-in user, their workspaces and the one this session acts in. */
@@ -152,6 +365,41 @@ export interface components {
                 user: components["schemas"]["UserDto"];
                 workspaces: components["schemas"]["WorkspaceSummaryDto"][];
             };
+            meta: components["schemas"]["Meta"];
+        };
+        /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
+        Data_Vec_InvitationDto: {
+            data: {
+                /** Format: date-time */
+                created_at: string;
+                email: string;
+                /**
+                 * Format: date-time
+                 * @description Past this time the link no longer works; invite again.
+                 */
+                expires_at: string;
+                /** Format: uuid */
+                id: string;
+                invited_by_name?: string | null;
+                role: components["schemas"]["RoleDto"];
+            }[];
+            meta: components["schemas"]["Meta"];
+        };
+        /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
+        Data_Vec_MemberDto: {
+            data: {
+                /** @description False for deactivated members. */
+                active: boolean;
+                display_name: string;
+                email: string;
+                /** Format: date-time */
+                joined_at: string;
+                /** Format: uuid */
+                membership_id: string;
+                role: components["schemas"]["RoleDto"];
+                /** Format: uuid */
+                user_id: string;
+            }[];
             meta: components["schemas"]["Meta"];
         };
         /** @description Success envelope (CLAUDE.md rule 10): `{ "data": ..., "meta": {} }`. */
@@ -171,6 +419,38 @@ export interface components {
             /** @description API build version. */
             version: string;
         };
+        InvitationDto: {
+            /** Format: date-time */
+            created_at: string;
+            email: string;
+            /**
+             * Format: date-time
+             * @description Past this time the link no longer works; invite again.
+             */
+            expires_at: string;
+            /** Format: uuid */
+            id: string;
+            invited_by_name?: string | null;
+            role: components["schemas"]["RoleDto"];
+        };
+        InvitationPreviewDto: {
+            /**
+             * @description True: log in as `email`, then accept. False: accept with a
+             *     `display_name` and `password` to create the account.
+             */
+            account_exists: boolean;
+            email: string;
+            /** Format: date-time */
+            expires_at: string;
+            invited_by_name?: string | null;
+            role: components["schemas"]["RoleDto"];
+            workspace_name: string;
+        };
+        InviteRequest: {
+            /** @example otieno@duka.co.ke */
+            email: string;
+            role: components["schemas"]["RoleDto"];
+        };
         LoginRequest: {
             email: string;
             password: string;
@@ -181,8 +461,30 @@ export interface components {
             user: components["schemas"]["UserDto"];
             workspaces: components["schemas"]["WorkspaceSummaryDto"][];
         };
+        MemberDto: {
+            /** @description False for deactivated members. */
+            active: boolean;
+            display_name: string;
+            email: string;
+            /** Format: date-time */
+            joined_at: string;
+            /** Format: uuid */
+            membership_id: string;
+            role: components["schemas"]["RoleDto"];
+            /** Format: uuid */
+            user_id: string;
+        };
         /** @description Response metadata. Empty for now; pagination cursors go here. */
         Meta: Record<string, never>;
+        PasswordResetConfirmRequest: {
+            /** @description 12 to 128 characters. */
+            new_password: string;
+            token: string;
+        };
+        PasswordResetRequest: {
+            /** @example wanjiru@duka.co.ke */
+            email: string;
+        };
         /**
          * @description Problem details body. `code` is a stable, machine-readable identifier;
          *     `title` and `detail` are for humans and may change.
@@ -231,6 +533,10 @@ export interface components {
         SwitchWorkspaceRequest: {
             /** Format: uuid */
             workspace_id: string;
+        };
+        /** @description A token from an emailed link (the `#token=` part). */
+        TokenRequest: {
+            token: string;
         };
         UserDto: {
             display_name: string;
@@ -342,6 +648,77 @@ export interface operations {
             };
         };
     };
+    request_password_reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description If the address has an account, a reset link is on its way */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an email address (`validation_failed`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reset_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed; all sessions ended and the cookie cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Link invalid, expired or used (`invalid_token`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description New password rejected (`validation_failed`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     signup: {
         parameters: {
             query?: never;
@@ -375,6 +752,323 @@ export interface operations {
             };
             /** @description Invalid fields (`validation_failed`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verify_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Email verified */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Link invalid, expired or used (`invalid_token`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resend_verification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Email sent, or the address is already verified */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in (`unauthenticated`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sent too recently (`rate_limited`); see `Retry-After` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open invitations, including expired ones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_Vec_InvitationDto"];
+                };
+            };
+            /** @description Role not allowed (`forbidden`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitation created and emailed; replaces any open invitation for the email */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_InvitationDto"];
+                };
+            };
+            /** @description Role not allowed (`forbidden`) or own email unverified (`email_unverified`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already a member (`already_member`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid email (`validation_failed`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Joined; a session cookie is set if the account was created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_MeDto"];
+                };
+            };
+            /** @description Link invalid, expired, revoked or used (`invalid_token`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The account exists: log in first (`unauthenticated`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Logged in as a different account (`wrong_account`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already a member (`already_member`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Name or password invalid (`validation_failed`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenRequest"];
+            };
+        };
+        responses: {
+            /** @description The invitation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_InvitationPreviewDto"];
+                };
+            };
+            /** @description Link invalid, expired, revoked or used (`invalid_token`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Invitation id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Role not allowed (`forbidden`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No open invitation with this id in the workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    members: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Data_Vec_MemberDto"];
+                };
+            };
+            /** @description No workspace selected (`no_active_workspace`) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

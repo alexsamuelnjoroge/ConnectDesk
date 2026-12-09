@@ -6,19 +6,13 @@ import { useEffect } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ApiProblemError, type Me } from "@/lib/api";
+import { ApiProblemError } from "@/lib/api";
+import { ROLE_LABELS } from "@/lib/roles";
 import { useLogout, useMe } from "@/lib/session";
 
+import { ResendVerification } from "./resend-verification";
+import { Team } from "./team";
 import { WorkspaceSwitcher } from "./workspace-switcher";
-
-const ROLE_LABELS: Record<Me["workspaces"][number]["role"], string> = {
-  owner: "Owner",
-  admin: "Administrator",
-  supervisor: "Supervisor",
-  agent: "Agent",
-  analyst: "Analyst",
-  billing_manager: "Billing manager",
-};
 
 /** Signed-in landing page. The inbox replaces it in later sprints. */
 export function Home() {
@@ -76,10 +70,13 @@ export function Home() {
 
         {!user.email_verified && (
           <Alert>
-            <AlertTitle>Verify your email</AlertTitle>
-            <AlertDescription>
-              We&apos;ll ask you to confirm {user.email} before you invite staff or connect
-              WhatsApp.
+            <AlertTitle>Confirm your email</AlertTitle>
+            <AlertDescription className="flex flex-col gap-3">
+              <span>
+                We sent a link to {user.email}. Confirm it before you invite staff or connect
+                WhatsApp.
+              </span>
+              <ResendVerification />
             </AlertDescription>
           </Alert>
         )}
@@ -97,6 +94,8 @@ export function Home() {
             Your shared inbox will appear here once WhatsApp is connected.
           </CardContent>
         </Card>
+
+        {active && <Team key={active.id} me={me.data} />}
       </main>
     </div>
   );
