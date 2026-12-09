@@ -32,7 +32,7 @@ pub struct LoginRequest {
 }
 
 /// Session cookie plus the `Me` body.
-fn logged_in(
+pub(crate) fn logged_in(
     state: &AppState,
     status: StatusCode,
     session: IssuedSession,
@@ -46,7 +46,7 @@ fn logged_in(
 
 /// Ends the session the request carries, if any (used before logging in
 /// again, so an old session cookie never lingers).
-async fn end_existing_session(state: &AppState, headers: &HeaderMap) {
+pub(crate) async fn end_existing_session(state: &AppState, headers: &HeaderMap) {
     if let Some(token) = session_token(headers)
         && let Err(e) = state.auth.logout(&token).await
     {

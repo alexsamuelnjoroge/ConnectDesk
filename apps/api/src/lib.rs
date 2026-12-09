@@ -7,7 +7,7 @@ pub mod health;
 pub mod routes;
 pub mod session_cookie;
 
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router, middleware};
 use connectdesk_application::auth::{AuthService, AuthSettings};
 use connectdesk_application::emails::AppLinks;
@@ -75,11 +75,17 @@ impl AppState {
         routes::account::reset_password,
         routes::workspace::switch,
         routes::workspace::current,
+        routes::invitations::create,
+        routes::invitations::list,
+        routes::invitations::revoke,
+        routes::invitations::preview,
+        routes::invitations::accept,
+        routes::invitations::members,
     ),
     tags(
         (name = "ops", description = "Operational endpoints"),
         (name = "auth", description = "Accounts, login and sessions"),
-        (name = "workspace", description = "The active workspace")
+        (name = "workspace", description = "The active workspace, its members and invitations")
     )
 )]
 pub struct ApiDoc;
@@ -106,6 +112,14 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/session/workspace", post(routes::workspace::switch))
         .route("/workspace", get(routes::workspace::current))
+        .route(
+            "/invitations",
+            post(routes::invitations::create).get(routes::invitations::list),
+        )
+        .route("/invitations/{id}", delete(routes::invitations::revoke))
+        .route("/invitations/preview", post(routes::invitations::preview))
+        .route("/invitations/accept", post(routes::invitations::accept))
+        .route("/members", get(routes::invitations::members))
         .route("/openapi.json", get(openapi_json))
         .layer(middleware::from_fn_with_state(
             state.clone(),

@@ -102,6 +102,10 @@ impl IntoResponse for ApiError {
                 "no_active_workspace",
                 "Choose a workspace first.",
             ),
+            ApiError::App(AppError::Forbidden { code, message }) => Problem {
+                detail: Some(message),
+                ..problem(StatusCode::FORBIDDEN, code, "Not allowed.")
+            },
             ApiError::App(AppError::NotFound) => {
                 problem(StatusCode::NOT_FOUND, "not_found", "Not found.")
             }

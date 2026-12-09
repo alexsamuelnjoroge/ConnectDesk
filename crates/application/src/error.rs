@@ -22,6 +22,10 @@ pub enum AppError {
     #[error("no active workspace")]
     NoActiveWorkspace,
 
+    /// Authenticated, but not allowed to do this; `code` is machine-readable.
+    #[error("forbidden: {code}")]
+    Forbidden { code: &'static str, message: String },
+
     /// The resource does not exist *or* belongs to another tenant.
     /// The two cases are indistinguishable on purpose.
     #[error("not found")]

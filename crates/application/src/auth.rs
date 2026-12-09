@@ -34,6 +34,8 @@ pub struct AuthSettings {
     pub reset_password_token_lifetime: Duration,
     /// Minimum gap between two verification or reset emails to one user.
     pub email_resend_interval: Duration,
+    /// How long an invitation link works.
+    pub invitation_lifetime: Duration,
 }
 
 impl Default for AuthSettings {
@@ -48,6 +50,7 @@ impl Default for AuthSettings {
             verify_email_token_lifetime: Duration::from_secs(48 * 3600),
             reset_password_token_lifetime: Duration::from_secs(3600),
             email_resend_interval: Duration::from_secs(60),
+            invitation_lifetime: Duration::from_secs(7 * 24 * 3600),
         }
     }
 }
@@ -460,7 +463,7 @@ impl AuthService {
         Ok(token.secret)
     }
 
-    async fn create_session(
+    pub(crate) async fn create_session(
         &self,
         conn: &mut PgConnection,
         user_id: Uuid,
@@ -494,7 +497,7 @@ impl AuthService {
 
 // --------------------------------------------------------------- helpers
 
-async fn load_me(
+pub(crate) async fn load_me(
     conn: &mut PgConnection,
     user_id: Uuid,
     active_tenant_id: Option<Uuid>,
@@ -528,12 +531,12 @@ async fn load_me(
     })
 }
 
-fn parse_role(raw: &str) -> AppResult<Role> {
+pub(crate) fn parse_role(raw: &str) -> AppResult<Role> {
     raw.parse()
         .map_err(|e| AppError::internal("role stored in database", e))
 }
 
-fn is_unique_violation(err: &sqlx::Error) -> bool {
+pub(crate) fn is_unique_violation(err: &sqlx::Error) -> bool {
     err.as_database_error()
         .is_some_and(|e| e.is_unique_violation())
 }

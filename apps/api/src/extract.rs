@@ -59,6 +59,25 @@ impl FromRequestParts<AppState> for Authenticated {
     }
 }
 
+/// The session, if the request carries a valid one. A missing or dead
+/// session is `None`; only unexpected failures reject.
+pub struct MaybeAuthenticated(pub Option<Principal>);
+
+impl FromRequestParts<AppState> for MaybeAuthenticated {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let Some(token) = session_token(&parts.headers) else {
+            return Ok(MaybeAuthenticated(None));
+        };
+        match state.auth.authenticate(&token).await {
+            Ok(principal) => Ok(MaybeAuthenticated(Some(principal))),
+            Err(AppError::Unauthenticated) => Ok(MaybeAuthenticated(None)),
+            Err(e) => Err(e.into()),
+        }
+    }
+}
+
 /// A request with a valid session *and* an active membership in the
 /// session's workspace. The only way handlers obtain a tenant id.
 pub struct Tenant(pub TenantContext);

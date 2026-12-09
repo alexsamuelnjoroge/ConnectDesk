@@ -85,6 +85,17 @@ pub fn get(uri: &str) -> Call<'_> {
     }
 }
 
+/// A same-origin DELETE.
+pub fn delete(uri: &str) -> Call<'_> {
+    Call {
+        method: Method::DELETE,
+        uri,
+        cookie: None,
+        origin: Some(ORIGIN),
+        body: None,
+    }
+}
+
 /// A same-origin POST with a JSON body.
 pub fn post<'a>(uri: &'a str, body: Value) -> Call<'a> {
     Call {

@@ -3,5 +3,6 @@
 
 pub mod db;
 pub mod identity;
+pub mod invitations;
 pub mod mail;
 pub mod security;

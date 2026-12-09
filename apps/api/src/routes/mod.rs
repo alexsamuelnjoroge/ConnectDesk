@@ -2,11 +2,12 @@
 
 pub mod account;
 pub mod auth;
+pub mod invitations;
 pub mod workspace;
 
 use connectdesk_application::auth::{Me, WorkspaceSummary};
 use connectdesk_domain::identity::Role;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -31,7 +32,7 @@ impl<T> Data<T> {
 }
 
 /// A member's role within a workspace.
-#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RoleDto {
     Owner,
@@ -40,6 +41,19 @@ pub enum RoleDto {
     Agent,
     Analyst,
     BillingManager,
+}
+
+impl From<RoleDto> for Role {
+    fn from(role: RoleDto) -> Self {
+        match role {
+            RoleDto::Owner => Role::Owner,
+            RoleDto::Admin => Role::Admin,
+            RoleDto::Supervisor => Role::Supervisor,
+            RoleDto::Agent => Role::Agent,
+            RoleDto::Analyst => Role::Analyst,
+            RoleDto::BillingManager => Role::BillingManager,
+        }
+    }
 }
 
 impl From<Role> for RoleDto {

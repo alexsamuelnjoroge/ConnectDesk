@@ -4,5 +4,6 @@ pub mod account;
 pub mod auth;
 pub mod emails;
 pub mod error;
+pub mod invitations;
 
 pub use error::{AppError, AppResult};
